@@ -1,0 +1,45 @@
+package com.loanly.app
+
+import android.app.Application
+import android.content.Context
+import com.loanly.app.ads.AdsManager
+import com.loanly.app.billing.BillingManager
+import com.loanly.app.cloud.AccountManager
+import com.loanly.app.cloud.CloudSync
+import com.loanly.app.data.LoanlyDatabase
+import com.loanly.app.data.LoanlyRepository
+import com.loanly.app.data.SettingsStore
+import com.loanly.app.reminders.Reminders
+import com.loanly.app.scan.MessageScanner
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+
+class LoanlyApp : Application() {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+        Reminders.createChannel(this)
+        Reminders.schedule(this)
+        container.billing.start()
+        container.sync.startAutoSync()
+    }
+}
+
+/** Manual dependency container; everything here lives as long as the process. */
+class AppContainer(context: Context) {
+    /** For work that must outlive any one screen (sync, billing callbacks). */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    private val database = LoanlyDatabase.build(context)
+    val repository = LoanlyRepository(database)
+    val settings = SettingsStore(context)
+    val scanner = MessageScanner(context, repository)
+    val accounts = AccountManager(context, appScope)
+    val sync = CloudSync(repository, settings, accounts, appScope, onRestored = { scanner.rescan() })
+    val billing = BillingManager(context, settings, appScope)
+    val ads = AdsManager(context, appScope)
+}

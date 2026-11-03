@@ -1,0 +1,77 @@
+package com.loanly.app
+
+import android.graphics.Color
+import android.os.Bundle
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.loanly.app.ads.LocalAdsEnabled
+import com.loanly.app.data.AppSettings
+import com.loanly.app.data.ThemeMode
+import com.loanly.app.security.AppLock
+import com.loanly.app.ui.LoanlyRoot
+import com.loanly.app.ui.screens.LockScreen
+import com.loanly.app.ui.theme.LoanlyTheme
+
+/** A [FragmentActivity] because the biometric prompt needs one. */
+class MainActivity : FragmentActivity() {
+    /** Locked on every cold start and whenever the app goes to the background, if app lock is on. */
+    private var locked by mutableStateOf(true)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val container = (application as LoanlyApp).container
+        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStop(owner: LifecycleOwner) {
+                locked = true
+            }
+        })
+        container.ads.gatherConsent(this)
+
+        setContent {
+            // null until DataStore answers, so a locked app never flashes its content first.
+            val loaded by container.settings.settings.collectAsStateWithLifecycle(null)
+            val settings = loaded ?: AppSettings()
+            val pro by container.billing.state.collectAsStateWithLifecycle()
+            val adsAllowed by container.ads.canShowAds.collectAsStateWithLifecycle()
+            val dark = when (settings.themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            // Status and navigation bar icons follow the app's theme, not the system's.
+            LaunchedEffect(dark) {
+                val style = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+            LoanlyTheme(settings.themeMode, settings.dynamicColor) {
+                CompositionLocalProvider(LocalAdsEnabled provides (adsAllowed && !pro.isPro && !settings.isPro)) {
+                    if (loaded == null) {
+                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+                    } else if (settings.appLock && locked && AppLock.isAvailable(this)) {
+                        LockScreen(onUnlock = { AppLock.prompt(this, onUnlocked = { locked = false }) })
+                        LaunchedEffect(Unit) { AppLock.prompt(this@MainActivity, onUnlocked = { locked = false }) }
+                    } else {
+                        LoanlyRoot()
+                    }
+                }
+            }
+        }
+    }
+}
