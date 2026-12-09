@@ -28,7 +28,7 @@ import com.loanly.app.ui.theme.Semantic
 import com.loanly.app.util.Fmt
 
 /** Where the privacy policy is hosted; Play requires a public link. */
-const val PRIVACY_POLICY_URL = "https://fintechsolutio.com/emitrack/privacy"
+const val PRIVACY_POLICY_URL = "https://siddhantmallah.github.io/Emi-Tracker/"
 
 @Composable
 fun SettingsScreen(
