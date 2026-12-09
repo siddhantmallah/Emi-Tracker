@@ -86,7 +86,7 @@ class PatternLearner(
             .filter { it.group == SpendGroup.OTHER && it.payee != null }
             .map { it.payee!! }
             .distinct()
-            .filter { it.lowercase() !in known }
+            .filter { it.lowercase() !in known && worthAsking(it) }
             .let { names -> if (engine == AiEngine.CLOUD) names.filterNot(SpendIntel::mayBePerson) else names }
             .take(MAX_PER_RUN)
         if (unknown.isEmpty()) return 0
@@ -154,10 +154,21 @@ class PatternLearner(
             appendLine("INVEST: investments, mutual funds, insurance")
             appendLine("PEOPLE: a person's name")
             appendLine("OTHER: you can't tell")
+            appendLine("Only pick a group when the name itself makes it clear, for example a word like shop, medical, petrol, hotel, kirana, or a brand you know.")
+            appendLine("If the name is a single unfamiliar word, a code or a number, or you would be guessing, answer OTHER.")
+            appendLine("Examples:")
+            appendLine("Shree Sai Medical|HEALTH")
+            appendLine("Hotel Annapurna|FOOD")
+            appendLine("Indian Oil Petrol Pump|TRANSPORT")
+            appendLine("Ramesh Kumar|PEOPLE")
+            appendLine("Gyuxa|OTHER")
             appendLine("Answer with exactly one line per name, in the form name|GROUP, and nothing else.")
             appendLine("Names:")
             names.forEach { appendLine(it) }
         }
+
+        /** Phone numbers and codes say nothing about a shop, so they aren't asked about. */
+        fun worthAsking(payee: String): Boolean = payee.count(Char::isLetter) >= 3
 
         /** Reads "name|GROUP" lines, keeping only names that were asked about. */
         fun parse(reply: String, asked: List<String>): Map<String, SpendGroup> {

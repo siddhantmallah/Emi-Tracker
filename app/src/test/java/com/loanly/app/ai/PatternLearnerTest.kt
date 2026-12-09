@@ -48,6 +48,13 @@ class PatternLearnerTest {
     }
 
     @Test
+    fun phoneNumbersAndCodesAreNotAskedAbout() {
+        assertFalse(PatternLearner.worthAsking("9876543210"))
+        assertFalse(PatternLearner.worthAsking("ab12345"))
+        assertTrue(PatternLearner.worthAsking("Sonu Shop"))
+    }
+
+    @Test
     fun storedLearningSkipsUnknownGroupNames() {
         val parsed = SpendIntel.parseLearned(mapOf("hotel sai" to "FOOD", "x" to "NOT_A_GROUP"))
         assertEquals(mapOf("hotel sai" to SpendGroup.FOOD), parsed)

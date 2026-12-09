@@ -68,7 +68,7 @@ class SettingsStore(private val context: Context) {
         val budgetAlerts = stringPreferencesKey("budget_alerts_sent")
         val tourDone = booleanPreferencesKey("tour_done")
         val smartCategories = booleanPreferencesKey("smart_categories")
-        val learnedGroups = stringPreferencesKey("learned_groups")
+        val learnedGroups = stringPreferencesKey("learned_groups_v2")
     }
 
     private fun decodeBudgets(raw: String?): Map<String, Double> = raw.orEmpty().lines().mapNotNull { line ->
