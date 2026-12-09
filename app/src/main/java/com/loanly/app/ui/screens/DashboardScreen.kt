@@ -622,8 +622,8 @@ private fun AnalyticsConsentTile(onAnswer: (Boolean) -> Unit) {
 }
 
 /**
- * Where the month's money goes, drawn as glowing streams from income (and any shortfall) into
- * EMIs, needs, wants, saving and what's left. "Actual" switches to what bank messages say was
+ * Where the month's money goes, as a waterfall: income, then EMIs, needs, wants and saving each
+ * stepping it down, ending at what's left or how far short it falls. "Actual" switches to what bank messages say was
  * really spent this month, by kind. Under it, a line of the last 30 days of spending.
  */
 @Composable
@@ -631,26 +631,27 @@ private fun MoneyFlowCard(s: FinanceSummary, spend: com.loanly.app.domain.SpendR
     val hasActual = spend?.hasData == true && spend.thisMonth > 0
     var actual by rememberSaveable { mutableStateOf(false) }
     val showActual = actual && hasActual
-    val shortfall = (-s.freeCash).coerceAtLeast(0.0)
-    val (sources, sinks) = if (showActual) {
-        val neon = listOf(FlowColors.Emi, FlowColors.Needs, FlowColors.Wants, FlowColors.Savings, Bento.Lime, Color(0xFFFF5FA2))
-        val groups = spend!!.groups.filter { !it.group.isTransfer && it.amount > 0 }
-        val top = groups.take(5)
-        val rest = groups.drop(5).sumOf { it.amount }
-        val parts = top.mapIndexed { i, g -> RiverPart(g.group.label, g.amount, neon[i]) } +
-            listOfNotNull(if (rest > 0) RiverPart("Everything else", rest, neon[5]) else null)
-        listOf(RiverPart("Spent", parts.sumOf { it.value }, Bento.Lime)) to parts
-    } else {
-        listOf(
-            RiverPart("Income", s.monthlyIncome, Bento.Lime),
-            RiverPart("Shortfall", shortfall, Bento.Coral),
-        ).filter { it.value > 0 } to listOf(
-            RiverPart("EMIs", s.totalEmi, FlowColors.Emi),
-            RiverPart("Needs", s.needs, FlowColors.Needs),
-            RiverPart("Wants", s.wants, FlowColors.Wants),
-            RiverPart("Saving", s.savingContributions, FlowColors.Savings),
-            RiverPart("Left over", s.freeCash.coerceAtLeast(0.0), Bento.Lime),
-        ).filter { it.value > 0 }
+    val steps = remember(showActual, s, spend) {
+        if (showActual) {
+            val groups = spend!!.groups.filter { !it.group.isTransfer && it.amount > 0 }
+            val colors = listOf(FlowColors.Emi, FlowColors.Needs, FlowColors.Wants, FlowColors.Savings)
+            val top = groups.take(4)
+            val rest = groups.drop(4).sumOf { it.amount }
+            listOf(WaterStep("Spent", groups.sumOf { it.amount }, Bento.Lime, total = true)) +
+                top.mapIndexed { i, g -> WaterStep(shortLabel(g.group.label), g.amount, colors[i]) } +
+                listOfNotNull(if (rest > 0) WaterStep("Other", rest, Bento.Bone.copy(alpha = 0.55f)) else null)
+        } else if (s.monthlyIncome <= 0) {
+            emptyList()
+        } else {
+            listOf(WaterStep("Income", s.monthlyIncome, Bento.Lime, total = true)) +
+                listOf(
+                    WaterStep("EMIs", s.totalEmi, FlowColors.Emi),
+                    WaterStep("Needs", s.needs, FlowColors.Needs),
+                    WaterStep("Wants", s.wants, FlowColors.Wants),
+                    WaterStep("Saving", s.savingContributions, FlowColors.Savings),
+                ).filter { it.amount > 0 } +
+                listOfNotNull(if (s.freeCash > 0) WaterStep("Left", s.freeCash, Bento.Lime, total = true) else null)
+        }
     }
     BentoTile(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerLow, padding = 18.dp) {
         Text("Where your money goes", style = MaterialTheme.typography.titleLarge)
@@ -665,29 +666,19 @@ private fun MoneyFlowCard(s: FinanceSummary, spend: com.loanly.app.domain.SpendR
             Spacer(Modifier.height(12.dp))
             FlowModeSwitch(showActual) { actual = it }
         }
-        Spacer(Modifier.height(14.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (showActual) {
-                Text("Spent ${Fmt.compact(spend!!.thisMonth)}", style = MaterialTheme.typography.labelLarge)
-                Spacer(Modifier.weight(1f))
-                Text("day ${s.today.dayOfMonth} of ${s.today.lengthOfMonth()}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                Text("In ${Fmt.compact(s.monthlyIncome)}", style = MaterialTheme.typography.labelLarge)
-                if (shortfall > 0) {
-                    Text(" + ", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("${Fmt.compact(shortfall)} short", style = MaterialTheme.typography.labelLarge, color = Bento.Coral)
-                }
-                Spacer(Modifier.weight(1f))
-                Text("Out ${Fmt.compact(s.totalOutflow)}", style = MaterialTheme.typography.labelLarge)
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        if (sinks.isNotEmpty() && sources.isNotEmpty()) FlowRiver(sources, sinks)
-        Spacer(Modifier.height(6.dp))
-        Text("Tap a stream to focus on it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
+        Spacer(Modifier.height(18.dp))
+        Waterfall(steps)
         Spacer(Modifier.height(14.dp))
         SpendStrip(spend, onOpenSpending)
     }
+}
+
+/** Names short enough to sit under a narrow column without breaking mid-word. */
+private fun shortLabel(label: String): String = when (label) {
+    "Subscriptions" -> "Subs"
+    "Investments" -> "Invest"
+    "Cards, credit lines & wallets" -> "Cards"
+    else -> label
 }
 
 /** Planned / Actual, as a small two-way switch. */
