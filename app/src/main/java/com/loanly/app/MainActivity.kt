@@ -27,7 +27,7 @@ import com.loanly.app.ads.LocalAdsEnabled
 import com.loanly.app.data.AppSettings
 import com.loanly.app.data.ThemeMode
 import com.loanly.app.security.AppLock
-import com.loanly.app.ui.LoanlyRoot
+import com.loanly.app.ui.AppGate
 import com.loanly.app.ui.screens.LockScreen
 import com.loanly.app.ui.theme.LoanlyTheme
 
@@ -74,7 +74,7 @@ class MainActivity : FragmentActivity() {
                     } else {
                         // Amounts follow the region; Fmt's region is snapshot state, so screens redraw on a change.
                         SideEffect { Fmt.region = settings.region }
-                        LoanlyRoot()
+                        AppGate()
                     }
                 }
             }

@@ -70,6 +70,11 @@ import com.loanly.app.ui.screens.MessagesScreen
 import com.loanly.app.ui.screens.PlanScreen
 import com.loanly.app.ui.screens.SettingsScreen
 import com.loanly.app.ui.screens.SignInScreen
+import androidx.compose.animation.togetherWith
+import com.loanly.app.ui.components.LocalTour
+import com.loanly.app.ui.components.TourOverlay
+import com.loanly.app.ui.components.TourStop
+import com.loanly.app.ui.components.TourState
 import com.loanly.app.ui.screens.SpendingScreen
 import androidx.compose.runtime.produceState
 import dev.chrisbanes.haze.HazeInput
@@ -115,6 +120,52 @@ private enum class TopTab(val route: String, val label: String) {
         }
 }
 
+/**
+ * What opens first: the opening animation on every cold start, then welcome and Google
+ * sign-in for anyone not signed in, then the app.
+ */
+@Composable
+fun AppGate() {
+    val account: AccountViewModel = viewModel(factory = AccountViewModel.Factory)
+    val user by account.user.collectAsStateWithLifecycle()
+    var opening by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+    // Debug builds without Firebase can't sign in; this lets them in anyway.
+    var skipped by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var signInStep by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val stage = when {
+        opening -> 0
+        user == null && !skipped -> if (signInStep) 2 else 1
+        else -> 3
+    }
+    androidx.compose.animation.AnimatedContent(
+        stage,
+        transitionSpec = {
+            (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(380)) togetherWith
+                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(240)))
+        },
+        label = "gate",
+    ) { s ->
+        when (s) {
+            0 -> com.loanly.app.ui.screens.OpeningAnimation { opening = false }
+            1 -> com.loanly.app.ui.screens.WelcomeScreen { signInStep = true }
+            2 -> {
+                androidx.activity.compose.BackHandler { signInStep = false }
+                SignInScreen(vm = account, onBack = { signInStep = false }, onSignedIn = {}, onSkip = { skipped = true })
+            }
+            else -> LoanlyRoot()
+        }
+    }
+}
+
+private val tourStops = listOf(
+    TourStop("home_hero", "Your month at a glance", "What's left after EMIs and bills, and how your income splits between them."),
+    TourStop("home_add", "Add anything", "Add a loan, a monthly bill or income here. Most of it also arrives on its own from your bank SMS."),
+    TourStop("tab_1", "Loans", "Every loan with what's left to pay, its rate, and when it ends."),
+    TourStop("tab_2", "Cash flow", "Spending by day and category, recurring bills and your income."),
+    TourStop("tab_3", "Plan", "A payoff plan that shows how much sooner you can be debt-free, and how much interest you'd keep."),
+    TourStop("home_more", "Settings and backup", "Your account, backup, app lock, budgets and region. You can replay this tour from Settings."),
+)
+
 @Composable
 fun LoanlyRoot() {
     val nav = rememberNavController()
@@ -123,6 +174,16 @@ fun LoanlyRoot() {
     val backStack by nav.currentBackStackEntryAsState()
     val currentTab = TopTab.entries.firstOrNull { it.route == backStack?.destination?.route }
     val haze = remember { HazeState() }
+    val tour = remember { TourState() }
+    val appSettings by account.settings.collectAsStateWithLifecycle()
+    var touring by remember { mutableStateOf(false) }
+    // The tour starts once Home has settled, the first time only (or after "Replay tour").
+    LaunchedEffect(appSettings.tourDone, currentTab) {
+        if (!appSettings.tourDone && currentTab == TopTab.HOME) {
+            kotlinx.coroutines.delay(900)
+            touring = true
+        }
+    }
 
     RequestNotificationPermission()
     // Each time the app comes to the foreground: read new SMS, notice permission changes made
@@ -148,6 +209,7 @@ fun LoanlyRoot() {
             CompositionLocalProvider(
                 LocalBottomBarPadding provides barHeight,
                 LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+                LocalTour provides tour,
             ) {
                 LoanlyNavHost(nav, vm, account, Modifier.fillMaxSize())
             }
@@ -163,6 +225,7 @@ fun LoanlyRoot() {
                     .background(Brush.verticalGradient(listOf(bg.copy(alpha = 0f), bg.copy(alpha = 0.92f), bg))),
             )
             val tabs = TopTab.entries.map { NavTab(it.label, it.icon) }
+            CompositionLocalProvider(LocalTour provides tour) {
             NeonNavBar(
                 tabs = tabs,
                 selected = TopTab.entries.indexOf(currentTab),
@@ -172,6 +235,13 @@ fun LoanlyRoot() {
                     .padding(start = 16.dp, end = 16.dp, bottom = navInset + 12.dp)
                     .fillMaxWidth(),
             )
+            }
+        }
+        if (touring && !appSettings.tourDone) {
+            TourOverlay(tour, tourStops) {
+                touring = false
+                account.setTourDone(true)
+            }
         }
     }
 }
@@ -186,9 +256,10 @@ private fun LoanlyNavHost(nav: NavHostController, vm: MainViewModel, account: Ac
     val settings by account.settings.collectAsStateWithLifecycle()
     val user by account.user.collectAsStateWithLifecycle()
     // Spending history is worked out off the main thread whenever new bank messages land.
-    val spendReport by produceState<com.loanly.app.domain.SpendReport?>(null, messages) {
+    val spendReport by produceState<com.loanly.app.domain.SpendReport?>(null, messages, settings.learnedGroups) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            com.loanly.app.domain.SpendIntel.report(messages, java.time.LocalDate.now())
+            val learned = com.loanly.app.domain.SpendIntel.parseLearned(settings.learnedGroups)
+            com.loanly.app.domain.SpendIntel.report(messages, java.time.LocalDate.now(), learned = learned)
         }
     }
     // Which EMIs are about to bounce, from the balances in bank messages.
@@ -417,6 +488,10 @@ private fun LoanlyNavHost(nav: NavHostController, vm: MainViewModel, account: Ac
                 summary = summary,
                 onBack = { nav.popBackStack() },
                 onSignIn = { nav.navigate(Routes.SIGN_IN) },
+                onReplayTour = {
+                    account.setTourDone(false)
+                    nav.navigateToTab(Routes.DASHBOARD)
+                },
                 onOpenAutoTrack = { nav.navigate(Routes.MESSAGES) },
                 onLoadSample = vm::loadSampleData,
                 onClearAll = vm::clearAll,

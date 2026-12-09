@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -71,7 +72,11 @@ class MainViewModel(private val c: AppContainer) : ViewModel() {
     /** Clears everything with no scan in flight, then reads SMS from scratch next time. */
     fun clearAll() = write { scanner.exclusive(resetPosition = true) { repo.clearAll() } }
 
-    fun scanMessages() = write { scanner.scan() }
+    fun scanMessages() = write {
+        scanner.scan()
+        // The app is on screen now, which Gemini Nano needs.
+        runCatching { c.learner.learn(repo.messages.first()) }
+    }
     fun rescanMessages() = write { scanner.rescan() }
 
     /** Permissions can change in system settings; scan as soon as SMS access appears. */

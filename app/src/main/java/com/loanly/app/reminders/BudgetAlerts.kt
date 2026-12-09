@@ -39,7 +39,7 @@ object BudgetAlerts {
         val settings = c.settings.settings.first()
         if (settings.budgets.isEmpty()) return
         val today = LocalDate.now()
-        val spend = SpendIntel.report(c.repository.messages.first(), today)
+        val spend = SpendIntel.report(c.repository.messages.first(), today, learned = SpendIntel.parseLearned(settings.learnedGroups))
         val alerts = Budgets.alerts(Budgets.report(spend, settings.budgets), settings.budgetAlertsSent)
         if (alerts.isEmpty()) return
         if (alerts.size == 1) notify(context, alerts.single()) else notifyMany(context, alerts)

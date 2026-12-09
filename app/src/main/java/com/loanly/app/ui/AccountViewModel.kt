@@ -9,10 +9,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.loanly.app.AppContainer
 import com.loanly.app.LoanlyApp
 import com.loanly.app.cloud.AccountManager
-import com.loanly.app.cloud.PhoneStep
 import com.loanly.app.data.AppSettings
 import com.loanly.app.data.ThemeMode
-import com.google.firebase.auth.PhoneAuthProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -25,9 +23,6 @@ data class SignInUiState(
     val busy: Boolean = false,
     val error: String? = null,
     val info: String? = null,
-    /** Set once an OTP was sent; the screen then asks for the code. */
-    val verificationId: String? = null,
-    val resendToken: PhoneAuthProvider.ForceResendingToken? = null,
 )
 
 /** Account, cloud sync, Pro purchase and app settings. */
@@ -42,35 +37,6 @@ class AccountViewModel(private val c: AppContainer) : ViewModel() {
     val signIn: StateFlow<SignInUiState> = _signIn.asStateFlow()
 
     fun signInWithGoogle(activity: Activity) = auth { c.accounts.signInWithGoogle(activity) }
-    fun signInWithEmail(email: String, password: String) = auth { c.accounts.signInWithEmail(email, password) }
-    fun createEmailAccount(email: String, password: String) = auth { c.accounts.createEmailAccount(email, password) }
-
-    fun sendPasswordReset(email: String) = viewModelScope.launch {
-        _signIn.update { it.copy(busy = true, error = null, info = null) }
-        val result = c.accounts.sendPasswordReset(email)
-        _signIn.update {
-            it.copy(busy = false, error = result.exceptionOrNull()?.message, info = if (result.isSuccess) "Reset link sent to $email" else null)
-        }
-    }
-
-    fun sendPhoneCode(activity: Activity, phone: String) {
-        _signIn.update { it.copy(busy = true, error = null, info = null) }
-        c.accounts.startPhoneSignIn(activity, phone, _signIn.value.resendToken) { step ->
-            when (step) {
-                is PhoneStep.CodeSent -> _signIn.update {
-                    it.copy(busy = false, verificationId = step.verificationId, resendToken = step.resendToken, info = "Code sent to $phone")
-                }
-                PhoneStep.Verified -> onSignedIn()
-                is PhoneStep.Failed -> _signIn.update { it.copy(busy = false, error = step.message) }
-            }
-        }
-    }
-
-    fun verifyPhoneCode(code: String) {
-        val id = _signIn.value.verificationId ?: return
-        auth { c.accounts.verifyPhoneCode(id, code) }
-    }
-
     fun resetSignIn() = _signIn.update { SignInUiState() }
 
     fun signOut() = c.accounts.signOut()
@@ -97,6 +63,13 @@ class AccountViewModel(private val c: AppContainer) : ViewModel() {
     fun setDynamicColor(on: Boolean) = viewModelScope.launch { c.settings.setDynamicColor(on) }
     fun setAppLock(on: Boolean) = viewModelScope.launch { c.settings.setAppLock(on) }
     fun setAutoSync(on: Boolean) = viewModelScope.launch { c.settings.setAutoSync(on) }
+    fun setTourDone(done: Boolean) = viewModelScope.launch { c.settings.setTourDone(done) }
+    val ai = c.learner.status
+    fun setSmartCategories(on: Boolean) = viewModelScope.launch {
+        c.settings.setSmartCategories(on)
+        if (!on) c.settings.clearLearnedGroups()
+    }
+    fun refreshAi() = viewModelScope.launch { c.learner.refreshEngine() }
     fun setLoanAccount(loanId: Long, accountKey: String?) = viewModelScope.launch { c.settings.setLoanAccount(loanId, accountKey) }
     fun setBudget(key: String, amount: Double?) = viewModelScope.launch { c.settings.setBudgets(mapOf(key to amount)) }
     fun setBudgets(budgets: Map<String, Double>) = viewModelScope.launch { c.settings.setBudgets(budgets) }

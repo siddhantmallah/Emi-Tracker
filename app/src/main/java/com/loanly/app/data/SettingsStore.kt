@@ -40,6 +40,12 @@ data class AppSettings(
     val budgets: Map<String, Double> = emptyMap(),
     /** Budget alerts already sent this month, e.g. "2026-12|FOOD|80". */
     val budgetAlertsSent: Set<String> = emptySet(),
+    /** The first-run tour of the app was finished or skipped. */
+    val tourDone: Boolean = false,
+    /** Let an LLM work out shops the built-in rules don't know. */
+    val smartCategories: Boolean = true,
+    /** Lower-cased payee → SpendGroup name, as learned by the LLM ("OTHER" = asked, no answer). */
+    val learnedGroups: Map<String, String> = emptyMap(),
 )
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings")
@@ -60,11 +66,20 @@ class SettingsStore(private val context: Context) {
         val loanAccounts = stringPreferencesKey("loan_accounts")
         val budgets = stringPreferencesKey("budgets")
         val budgetAlerts = stringPreferencesKey("budget_alerts_sent")
+        val tourDone = booleanPreferencesKey("tour_done")
+        val smartCategories = booleanPreferencesKey("smart_categories")
+        val learnedGroups = stringPreferencesKey("learned_groups")
     }
 
     private fun decodeBudgets(raw: String?): Map<String, Double> = raw.orEmpty().lines().mapNotNull { line ->
         val amount = line.substringAfter('=', "").toDoubleOrNull() ?: return@mapNotNull null
         line.substringBefore('=') to amount
+    }.toMap()
+
+    /** Tab-separated, since payee names can hold "=". */
+    private fun decodeLearned(raw: String?): Map<String, String> = raw.orEmpty().lines().mapNotNull { line ->
+        val k = line.substringBefore('\t', "")
+        if (k.isBlank()) null else k to line.substringAfter('\t')
     }.toMap()
 
     private fun decodeIds(raw: String?): Set<String> = raw.orEmpty().lines().filter { it.isNotBlank() }.toSet()
@@ -88,6 +103,9 @@ class SettingsStore(private val context: Context) {
             loanAccounts = decodeAccounts(p[Keys.loanAccounts]),
             budgets = decodeBudgets(p[Keys.budgets]),
             budgetAlertsSent = decodeIds(p[Keys.budgetAlerts]),
+            tourDone = p[Keys.tourDone] ?: false,
+            smartCategories = p[Keys.smartCategories] ?: true,
+            learnedGroups = decodeLearned(p[Keys.learnedGroups]),
         )
     }
 
@@ -100,6 +118,19 @@ class SettingsStore(private val context: Context) {
     suspend fun acceptTrackingDisclosure() = put(Keys.disclosure, true)
     suspend fun setAutoSync(on: Boolean) = put(Keys.autoSync, on)
     suspend fun setLastSyncAt(millis: Long) = put(Keys.lastSyncAt, millis)
+    suspend fun setTourDone(done: Boolean) = put(Keys.tourDone, done)
+    suspend fun setSmartCategories(on: Boolean) = put(Keys.smartCategories, on)
+
+    suspend fun addLearnedGroups(learned: Map<String, String>) {
+        context.settingsDataStore.edit { p ->
+            val m = decodeLearned(p[Keys.learnedGroups]) + learned
+            p[Keys.learnedGroups] = m.entries.joinToString("\n") { "${it.key}\t${it.value}" }
+        }
+    }
+
+    suspend fun clearLearnedGroups() {
+        context.settingsDataStore.edit { it.remove(Keys.learnedGroups) }
+    }
 
     /** Sets the monthly budgets in [changes]; a null amount removes that budget. */
     suspend fun setBudgets(changes: Map<String, Double?>) {

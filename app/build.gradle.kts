@@ -35,8 +35,8 @@ android {
         applicationId = "com.siddhantmallah.emitrack"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
         buildConfigField("boolean", "FIREBASE_CONFIGURED", hasFirebaseConfig.toString())
         buildConfigField("String", "PRO_PRODUCT_ID", "\"emitrack_pro\"")
     }
@@ -118,6 +118,9 @@ dependencies {
     implementation(libs.androidx.biometric)
 
     implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.ai)
+    // Gemini Nano on the phone, for learning what shops in bank messages are.
+    implementation(libs.mlkit.genai.prompt)
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.analytics)

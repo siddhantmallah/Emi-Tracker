@@ -164,7 +164,7 @@ private fun Header(
             }
         }
         Spacer(Modifier.width(8.dp))
-        Box {
+        Box(Modifier.tourTarget("home_add")) {
             HeaderIcon(Lucide.Plus, "Add", filled = true) { addMenu = true }
             DropdownMenu(addMenu, { addMenu = false }) {
                 DropdownMenuItem({ Text("Loan or EMI") }, { addMenu = false; onAddLoan() }, leadingIcon = { Icon(Lucide.Landmark, null) })
@@ -173,7 +173,7 @@ private fun Header(
             }
         }
         Spacer(Modifier.width(8.dp))
-        Box {
+        Box(Modifier.tourTarget("home_more")) {
             HeaderIcon(Lucide.EllipsisVertical, "More options") { moreMenu = true }
             DropdownMenu(moreMenu, { moreMenu = false }) {
                 DropdownMenuItem({ Text("Settings & account") }, { moreMenu = false; onOpenSettings() }, leadingIcon = { Icon(Lucide.Settings, null) })
@@ -268,7 +268,7 @@ private fun BentoGrid(
 
     if (s.overdueEmis > 0) OverdueTile(s, Modifier.popIn(1), onOpenPlan)
     if (urgentGuard) GuardHomeTile(guard!!, onOpenGuard, Modifier.popIn(1))
-    HeroTile(s, Modifier.popIn(1), onOpenCashFlow)
+    HeroTile(s, Modifier.popIn(1).tourTarget("home_hero"), onOpenCashFlow)
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (s.monthlyIncome > 0) {
             HealthTile(s, Modifier.weight(1f).fillMaxHeight().popIn(2), onOpenPlan)

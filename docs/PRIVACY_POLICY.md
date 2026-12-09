@@ -12,9 +12,13 @@ EMI Track ("the app") is published by **Siddhant Mallah, an independent develope
 
 You can turn these off at any time in your phone's settings.
 
-## What is stored in your account (optional)
 
-If you create an account (Google, email and password, or phone number), we use **Google Firebase Authentication** to sign you in. Your loans, EMI payments, expenses and income are then stored in **Google Cloud Firestore** under your account, so you can restore them on another phone. Message text is never stored there.
+## Smart categories (AI)
+
+To sort your spending into groups like food or travel, the app works out what unfamiliar shops are with Google's Gemini AI. On phones that have **Gemini Nano**, this runs entirely on your phone. On other phones, the app sends **only the shop or payee name** (for example "Shree Sai Traders") to **Gemini through Google Firebase AI Logic**. Amounts, dates, account numbers, message text and names that look like people's are never sent. The answers are stored on your phone. You can turn this off in **Settings → Smart categories**, which also forgets what was learned.
+## Your account
+
+You sign in with your **Google account**, through **Google Firebase Authentication**. We receive your name, email address and a user ID from Google. Your loans, EMI payments, expenses and income are then stored in **Google Cloud Firestore** under your account, so you can restore them on another phone. Message text is never stored there.
 
 You can delete your account and its cloud data at any time in **Settings → Delete account**, or by following the steps at https://siddhantmallah.github.io/Emi-Tracker/delete-account.html. We delete it within 30 days.
 

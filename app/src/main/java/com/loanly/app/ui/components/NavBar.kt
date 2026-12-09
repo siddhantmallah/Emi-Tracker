@@ -101,6 +101,7 @@ fun NeonNavBar(tabs: List<NavTab>, selected: Int, onSelect: (Int) -> Unit, modif
                     Modifier
                         .width(slot)
                         .fillMaxHeight()
+                        .tourTarget("tab_$i")
                         .clickable(interaction, indication = null, role = Role.Tab, onClickLabel = tab.label) {
                             if (!on) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                             onSelect(i)

@@ -96,8 +96,13 @@ object SpendIntel {
     /** Payments under this count as "small" for the leak check. */
     const val SMALL = 200.0
 
-    fun report(messages: List<DetectedMessage>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): SpendReport {
-        val txns = transactions(messages, zone)
+    fun report(
+        messages: List<DetectedMessage>,
+        today: LocalDate,
+        zone: ZoneId = ZoneId.systemDefault(),
+        learned: Map<String, SpendGroup> = emptyMap(),
+    ): SpendReport {
+        val txns = transactions(messages, zone, learned)
         val spends = txns.filter { !it.group.isTransfer }
         val month = YearMonth.from(today)
         val last = month.minusMonths(1)
@@ -147,7 +152,8 @@ object SpendIntel {
         return report.copy(nudges = nudges(report))
     }
 
-    fun transactions(messages: List<DetectedMessage>, zone: ZoneId = ZoneId.systemDefault()): List<SpendTxn> {
+    /** [learned]: lower-cased payee → group, from [com.loanly.app.ai.PatternLearner]; used where the rules say Other. */
+    fun transactions(messages: List<DetectedMessage>, zone: ZoneId = ZoneId.systemDefault(), learned: Map<String, SpendGroup> = emptyMap()): List<SpendTxn> {
         val debits = dedupe(messages.filter { it.kind == MessageKind.SPEND && (it.amount ?: 0.0) > 0 })
         val names = canonicalNames(debits.mapNotNull { it.merchant ?: upiName(it.body) })
         return debits.map { m ->
@@ -156,9 +162,21 @@ object SpendIntel {
                 at = LocalDateTime.ofInstant(Instant.ofEpochMilli(m.receivedAt), zone),
                 amount = m.amount!!,
                 payee = payee,
-                group = classify(payee, m.category, m.body),
+                group = classify(payee, m.category, m.body).let { g ->
+                    if (g == SpendGroup.OTHER && payee != null) learned[payee.lowercase()] ?: g else g
+                },
             )
         }.sortedByDescending { it.at }
+    }
+
+    /** Stored learned names ("payee" → group name) as groups; unknown names are dropped. */
+    fun parseLearned(raw: Map<String, String>): Map<String, SpendGroup> =
+        raw.mapNotNull { (k, v) -> runCatching { SpendGroup.valueOf(v) }.getOrNull()?.let { k to it } }.toMap()
+
+    /** Could this payee be a person rather than a business? Such names are never sent off the phone. */
+    fun mayBePerson(payee: String): Boolean {
+        val words = payee.lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotBlank() }
+        return words.size <= 3 && words.all { w -> w.all(Char::isLetter) } && words.none { it in businessHints }
     }
 
     // ---------- Classification ----------

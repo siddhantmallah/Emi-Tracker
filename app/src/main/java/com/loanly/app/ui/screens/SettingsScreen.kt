@@ -55,6 +55,7 @@ fun SettingsScreen(
     summary: FinanceSummary?,
     onBack: () -> Unit,
     onSignIn: () -> Unit,
+    onReplayTour: () -> Unit,
     onOpenAutoTrack: () -> Unit,
     onLoadSample: () -> Unit,
     onClearAll: () -> Unit,
@@ -65,6 +66,8 @@ fun SettingsScreen(
     val user by vm.user.collectAsStateWithLifecycle()
     val sync by vm.sync.collectAsStateWithLifecycle()
     val pro by vm.pro.collectAsStateWithLifecycle()
+    val ai by vm.ai.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.refreshAi() }
     var confirmClear by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var deleteError by remember { mutableStateOf<String?>(null) }
@@ -117,6 +120,18 @@ fun SettingsScreen(
             }
             item {
                 Group("Privacy", Modifier.popIn(3)) {
+                    val learnedCount = settings.learnedGroups.count { it.value != "OTHER" }
+                    ToggleRow(
+                        Lucide.Sparkles, Pastel.Mint, "Smart categories",
+                        when {
+                            !settings.smartCategories -> "Off. Only the built-in rules sort your spending"
+                            ai.downloading -> "Downloading Gemini Nano to this phone…"
+                            ai.engine == com.loanly.app.ai.AiEngine.NONE -> "Learns shops with AI. ${ai.engine.label}"
+                            else -> "${ai.engine.label}" + if (learnedCount > 0) " · $learnedCount shops learned" else ""
+                        },
+                        settings.smartCategories,
+                        vm::setSmartCategories,
+                    )
                     if (com.loanly.app.metrics.Metrics.available) {
                         ToggleRow(
                             Lucide.ChartColumn, Pastel.Butter, "Usage & crash reports",
@@ -131,6 +146,7 @@ fun SettingsScreen(
                     if (settings.region.smsTrackingSupported) {
                         LinkRow(Lucide.MessageSquareText, Pastel.Mint, "What the app reads", "SMS and email access", onClick = onOpenAutoTrack)
                     }
+                    LinkRow(Lucide.Sparkles, Pastel.Butter, "Replay app tour", "A quick look at what's where", onClick = onReplayTour)
                     LinkRow(Lucide.Info, Pastel.Lavender, "Privacy policy", null) {
                         context.startActivity(Intent(Intent.ACTION_VIEW, PRIVACY_POLICY_URL.toUri()))
                     }

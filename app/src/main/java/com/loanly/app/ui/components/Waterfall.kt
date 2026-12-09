@@ -50,7 +50,7 @@ data class WaterStep(val label: String, val amount: Double, val color: Color, va
  * one after another, and tapping one picks it out and explains it underneath.
  */
 @Composable
-fun Waterfall(steps: List<WaterStep>, modifier: Modifier = Modifier, height: Dp = 210.dp) {
+fun Waterfall(steps: List<WaterStep>, modifier: Modifier = Modifier, height: Dp = 210.dp, showAmounts: Boolean = true) {
     if (steps.isEmpty()) return
     val measurer = rememberTextMeasurer()
     val onSurface = MaterialTheme.colorScheme.onSurface
@@ -84,7 +84,8 @@ fun Waterfall(steps: List<WaterStep>, modifier: Modifier = Modifier, height: Dp 
             Modifier
                 .fillMaxWidth()
                 .height(height)
-                .pointerInput(steps) {
+                .pointerInput(steps, showAmounts) {
+                    if (!showAmounts) return@pointerInput
                     detectTapGestures { p ->
                         val i = (p.x / (size.width / steps.size)).toInt().coerceIn(0, steps.lastIndex)
                         picked = if (picked == i) null else i
@@ -131,7 +132,7 @@ fun Waterfall(steps: List<WaterStep>, modifier: Modifier = Modifier, height: Dp 
                 }
 
                 // Amount over each column.
-                if (p >= 1f) {
+                if (p >= 1f && showAmounts) {
                     val text = if (s.total) Fmt.compact(s.amount) else "−" + Fmt.compact(s.amount)
                     val m = measurer.measure(text, labelStyle.copy(color = (if (s.total) onSurface else muted).copy(alpha = dim)))
                     val x = (left + bw / 2f - m.size.width / 2f).coerceIn(0f, size.width - m.size.width)
@@ -140,7 +141,7 @@ fun Waterfall(steps: List<WaterStep>, modifier: Modifier = Modifier, height: Dp 
             }
 
             // How far below zero it ends, under the last column.
-            if (endLevel < 0 && reveal.value >= 1f) {
+            if (endLevel < 0 && reveal.value >= 1f && showAmounts) {
                 val m = measurer.measure("${Fmt.compact(-endLevel)} short", labelStyle.copy(color = Bento.Coral))
                 val cx = slot * steps.lastIndex + slot / 2f
                 val x = (cx - m.size.width / 2f).coerceIn(0f, size.width - m.size.width)
@@ -164,6 +165,7 @@ fun Waterfall(steps: List<WaterStep>, modifier: Modifier = Modifier, height: Dp 
                 )
             }
         }
+        if (!showAmounts) return@Column
         Spacer(Modifier.height(10.dp))
         val base = steps.first().amount
         Text(

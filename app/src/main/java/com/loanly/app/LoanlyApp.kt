@@ -53,4 +53,5 @@ class AppContainer(context: Context) {
     val sync = CloudSync(repository, settings, accounts, appScope, onRestored = { scanner.rescan() })
     val billing = BillingManager(context, settings, appScope)
     val ads = AdsManager(context, appScope)
+    val learner = com.loanly.app.ai.PatternLearner(context, settings, appScope, cloudReady = { accounts.available })
 }
