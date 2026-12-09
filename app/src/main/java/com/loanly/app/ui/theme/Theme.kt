@@ -18,7 +18,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import com.loanly.app.R
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.loanly.app.data.ThemeMode
@@ -164,28 +169,48 @@ private fun glassTokens(c: ColorScheme, isDark: Boolean): GlassTokens {
 
 private val Tight = (-0.5).sp
 
+/**
+ * Space Grotesk for anything that's a heading, a label or a number: squared, technical figures.
+ * It's a variable font, so each weight is an instance of the one file.
+ */
+@OptIn(ExperimentalTextApi::class)
+val Grotesk = FontFamily(
+    listOf(400, 500, 600, 700).map { w ->
+        Font(R.font.space_grotesk, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
+    },
+)
+
+/** Instrument Sans for reading: body copy and descriptions. */
+val Instrument = FontFamily(
+    Font(R.font.instrument_sans_400, FontWeight.Normal),
+    Font(R.font.instrument_sans_500, FontWeight.Medium),
+    Font(R.font.instrument_sans_600, FontWeight.SemiBold),
+    Font(R.font.instrument_sans_700, FontWeight.Bold),
+)
+
 private val BentoType = Typography().let { t ->
+    fun TextStyle.g(weight: FontWeight, track: Float = 0f) = copy(fontFamily = Grotesk, fontWeight = weight, letterSpacing = track.sp)
     Typography(
-        displayLarge = t.displayLarge.copy(fontWeight = FontWeight.Black, letterSpacing = (-2).sp),
-        displayMedium = t.displayMedium.copy(fontWeight = FontWeight.Black, letterSpacing = (-1.5).sp),
-        displaySmall = t.displaySmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.2).sp),
-        headlineLarge = t.headlineLarge.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp),
-        headlineMedium = t.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp),
-        headlineSmall = t.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = Tight),
-        titleLarge = t.titleLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = Tight),
-        titleMedium = t.titleMedium.copy(fontWeight = FontWeight.Bold),
-        titleSmall = t.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-        bodyLarge = t.bodyLarge,
-        bodyMedium = t.bodyMedium,
-        bodySmall = t.bodySmall,
-        labelLarge = t.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-        labelMedium = t.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-        labelSmall = t.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+        displayLarge = t.displayLarge.g(FontWeight.Bold, -2.4f),
+        displayMedium = t.displayMedium.g(FontWeight.Bold, -1.8f),
+        displaySmall = t.displaySmall.g(FontWeight.Bold, -1.4f),
+        headlineLarge = t.headlineLarge.g(FontWeight.Bold, -1.1f),
+        headlineMedium = t.headlineMedium.g(FontWeight.Bold, -0.9f),
+        headlineSmall = t.headlineSmall.g(FontWeight.Bold, -0.6f),
+        titleLarge = t.titleLarge.g(FontWeight.Bold, -0.4f),
+        titleMedium = t.titleMedium.g(FontWeight.SemiBold, -0.2f),
+        titleSmall = t.titleSmall.g(FontWeight.SemiBold),
+        bodyLarge = t.bodyLarge.copy(fontFamily = Instrument),
+        bodyMedium = t.bodyMedium.copy(fontFamily = Instrument),
+        bodySmall = t.bodySmall.copy(fontFamily = Instrument),
+        labelLarge = t.labelLarge.g(FontWeight.SemiBold, 0.1f),
+        labelMedium = t.labelMedium.g(FontWeight.Medium, 0.2f),
+        labelSmall = t.labelSmall.g(FontWeight.Medium, 0.3f),
     )
 }
 
 /** The hero number style: huge, black weight, tight tracking. */
-val HeroNumber = TextStyle(fontSize = 44.sp, lineHeight = 48.sp, fontWeight = FontWeight.Black, letterSpacing = (-1.5).sp)
+val HeroNumber = TextStyle(fontFamily = Grotesk, fontSize = 46.sp, lineHeight = 50.sp, fontWeight = FontWeight.Bold, letterSpacing = (-2).sp)
 
 private val BentoShapes = Shapes(
     extraSmall = RoundedCornerShape(10.dp),

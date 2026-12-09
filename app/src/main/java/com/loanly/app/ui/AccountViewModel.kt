@@ -98,6 +98,8 @@ class AccountViewModel(private val c: AppContainer) : ViewModel() {
     fun setAppLock(on: Boolean) = viewModelScope.launch { c.settings.setAppLock(on) }
     fun setAutoSync(on: Boolean) = viewModelScope.launch { c.settings.setAutoSync(on) }
     fun setLoanAccount(loanId: Long, accountKey: String?) = viewModelScope.launch { c.settings.setLoanAccount(loanId, accountKey) }
+    fun setBudget(key: String, amount: Double?) = viewModelScope.launch { c.settings.setBudgets(mapOf(key to amount)) }
+    fun setBudgets(budgets: Map<String, Double>) = viewModelScope.launch { c.settings.setBudgets(budgets) }
     fun setRegion(region: com.loanly.app.data.Region) = viewModelScope.launch {
         c.settings.setRegion(region)
         com.loanly.app.metrics.Metrics.event(com.loanly.app.metrics.Metrics.REGION_CHANGED) { putString("region", region.flagCode) }

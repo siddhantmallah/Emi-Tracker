@@ -46,6 +46,7 @@ class DueReminderWorker(context: Context, params: WorkerParameters) : CoroutineW
         BounceGuard.report(repo.summary(today), repo.messages.first(), today, chosen).urgent(3)?.let {
             Reminders.notifyBounce(applicationContext, it, today)
         }
+        BudgetAlerts.check(applicationContext)
         return Result.success()
     }
 }
@@ -68,6 +69,7 @@ object Reminders {
             createNotificationChannel(channel)
             createNotificationChannel(guard)
         }
+        BudgetAlerts.createChannel(context)
     }
 
     @SuppressLint("MissingPermission")

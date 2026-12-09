@@ -88,7 +88,7 @@ private fun PlanContent(s: FinanceSummary, padding: PaddingValues, onOpenLoan: (
 
 /** The one thing to do this month, front and centre. */
 private val GiantFigure = androidx.compose.ui.text.TextStyle(
-    fontSize = 68.sp, lineHeight = 68.sp, fontWeight = FontWeight.Black, letterSpacing = (-3).sp,
+    fontFamily = com.loanly.app.ui.theme.Grotesk, fontSize = 68.sp, lineHeight = 68.sp, fontWeight = FontWeight.Bold, letterSpacing = (-3.5).sp,
 )
 
 /**
@@ -101,8 +101,6 @@ private fun BestMove(n: com.loanly.app.domain.Nudge, s: FinanceSummary, onNudge:
     val move = remember(s) { ContextEngine.prepayMove(s) }?.takeIf { n.action is NudgeAction.OpenLoan }
     BentoTile(modifier.fillMaxWidth(), color = n.tone.fill, contentColor = Bento.Ink, padding = 0.dp, onClick = n.action?.let { a -> { onNudge(a) } }) {
         Box(Modifier.fillMaxWidth()) {
-            MorphBlob(Color.White.copy(alpha = 0.3f), Modifier.size(220.dp).align(Alignment.TopEnd).offset(x = 80.dp, y = (-70).dp), seed = 3)
-            MorphBlob(Bento.Ink.copy(alpha = 0.06f), Modifier.size(140.dp).align(Alignment.BottomStart).offset(x = (-60).dp, y = 50.dp), seed = 8)
             Column(Modifier.padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PulseDot(Bento.Ink, 7.dp)
@@ -280,43 +278,47 @@ private fun PayoffLab(s: FinanceSummary, onOpenLoan: (Long) -> Unit, modifier: M
     }
 }
 
-/** Today on the left, the old debt-free date on the right; lime drops are the loans closing. */
+/**
+ * What you'll owe, month by month: the dashed line is today's EMIs alone, the glowing one is
+ * the plan. Lime drops mark each loan closing under the plan.
+ */
 @Composable
 private fun PayoffTimeline(base: PlanResult, plan: PlanResult) {
     val glass = LocalGlass.current
-    val span = maxOf(base.months, plan.months, 1).toFloat()
-    val anims = remember { mutableMapOf<Long, Animatable<Float, AnimationVector1D>>() }
-    plan.events.forEach { e -> anims.getOrPut(e.loanId) { Animatable(e.month / span) } }
-    val end by animateFloatAsState(plan.months / span, spring(dampingRatio = 0.7f, stiffness = 200f), label = "end")
-    LaunchedEffect(plan, span) {
-        plan.events.forEach { e -> launch { anims[e.loanId]?.animateTo(e.month / span, spring(dampingRatio = 0.55f, stiffness = 220f)) } }
-    }
-    val muted = glass.heroMuted
+    val span = maxOf(base.balances.size, plan.balances.size, 2) - 1
+    // Both lines on one time axis: thin each by the same step so they line up.
+    val step = (span / 48).coerceAtLeast(1)
+    val baseLine = base.balances.filterIndexed { i, _ -> i % step == 0 }
+    val planLine = plan.balances.filterIndexed { i, _ -> i % step == 0 } + listOf(0.0)
     Column {
-        Canvas(Modifier.fillMaxWidth().height(34.dp)) {
-            val pad = 12.dp.toPx()
-            val y = size.height / 2f
-            val w = size.width - pad * 2
-            drawLine(muted.copy(alpha = 0.25f), Offset(pad, y), Offset(pad + w, y), 8.dp.toPx(), StrokeCap.Round)
-            drawLine(Bento.Lime.copy(alpha = 0.55f), Offset(pad, y), Offset(pad + w * end, y), 8.dp.toPx(), StrokeCap.Round)
-            base.events.forEach { e ->
-                drawCircle(muted.copy(alpha = 0.6f), 7.dp.toPx(), Offset(pad + w * (e.month / span), y), style = Stroke(2.dp.toPx()))
-            }
-            plan.events.forEach { e ->
-                val x = pad + w * (anims[e.loanId]?.value ?: (e.month / span))
-                drawCircle(Bento.Lime, 9.dp.toPx(), Offset(x, y))
-                drawCircle(Bento.Ink, 3.dp.toPx(), Offset(x, y))
-            }
-            drawCircle(Bento.Bone, 6.dp.toPx(), Offset(pad, y))
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-            Text("Today", style = MaterialTheme.typography.labelSmall, color = muted, modifier = Modifier.weight(1f))
+        MultiLineChart(
+            listOf(
+                LineSeries(baseLine, glass.heroMuted.copy(alpha = 0.7f), dashed = true),
+                LineSeries(planLine, Bento.Lime, fill = true),
+            ),
+            height = 150.dp,
+            gridColor = Color.White.copy(alpha = 0.07f),
+            markers = plan.events.map { (it.month.toFloat() / span) to Bento.Lime },
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Today · ${Fmt.compact(base.balances.firstOrNull() ?: 0.0)} owed", style = MaterialTheme.typography.labelSmall, color = glass.heroMuted, modifier = Modifier.weight(1f))
             Text(
                 base.debtFreeDate?.let { "Without extra: ${Fmt.monthYear(it)}" } ?: "",
                 style = MaterialTheme.typography.labelSmall,
-                color = muted,
+                color = glass.heroMuted,
                 textAlign = TextAlign.End,
             )
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(14.dp).height(2.dp).background(Bento.Lime))
+            Spacer(Modifier.width(6.dp))
+            Text("With the plan", style = MaterialTheme.typography.labelSmall, color = Bento.Lime)
+            Spacer(Modifier.width(14.dp))
+            Box(Modifier.width(14.dp).height(2.dp).background(glass.heroMuted))
+            Spacer(Modifier.width(6.dp))
+            Text("EMIs only", style = MaterialTheme.typography.labelSmall, color = glass.heroMuted)
         }
     }
 }
@@ -424,8 +426,15 @@ private fun BudgetFlasks(s: FinanceSummary, modifier: Modifier) {
 private fun Flask(label: String, actual: Double, target: Double, color: Color, overIsBad: Boolean) {
     val ok = if (overIsBad) actual <= target else actual >= target
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        LiquidOrb(actual.toFloat().coerceIn(0f, 1f), if (ok) color else Bento.Coral, Modifier.size(88.dp)) {
-            Text(Fmt.pct(actual), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
+        RingGauge(
+            actual.toFloat().coerceIn(0f, 1f),
+            if (ok) color else Bento.Coral,
+            Modifier.size(92.dp),
+            stroke = 7.dp,
+            target = target.toFloat(),
+            targetColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            Text(Fmt.pct(actual), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(6.dp))
         Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)

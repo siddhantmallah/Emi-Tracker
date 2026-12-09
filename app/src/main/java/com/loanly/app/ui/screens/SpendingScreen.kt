@@ -91,7 +91,14 @@ val SpendGroup.icon: ImageVector
  * the weekly rhythm, and where it all went.
  */
 @Composable
-fun SpendingScreen(report: SpendReport?, autoTracking: Boolean, onBack: () -> Unit, onOpenMessages: () -> Unit) {
+fun SpendingScreen(
+    report: SpendReport?,
+    autoTracking: Boolean,
+    onBack: () -> Unit,
+    onOpenMessages: () -> Unit,
+    budgets: com.loanly.app.domain.BudgetReport? = null,
+    onOpenBudgets: () -> Unit = {},
+) {
     LoanlyScaffold(title = "Spending", onBack = onBack) { pad ->
         val r = report
         LazyColumn(
@@ -111,6 +118,7 @@ fun SpendingScreen(report: SpendReport?, autoTracking: Boolean, onBack: () -> Un
                 return@LazyColumn
             }
             item { PaceHero(r, Modifier.popIn(0)) }
+            if (budgets != null) item { BudgetSummaryTile(budgets, onOpenBudgets, Modifier.popIn(1)) }
             if (r.nudges.isNotEmpty()) item { ContextRail(r.nudges, {}, Modifier.popIn(1), title = "Noticed in your spending") }
             item { MonthBars(r, Modifier.popIn(2)) }
             if (r.habits.isNotEmpty()) {
@@ -154,7 +162,6 @@ private fun PaceHero(r: SpendReport, modifier: Modifier) {
     val top = maxOf(r.thisMonth, r.lastMonthSameDay, 1.0)
     BentoTile(modifier.fillMaxWidth(), color = glass.heroColor, contentColor = Bento.Bone, padding = 0.dp) {
         Box(Modifier.fillMaxWidth()) {
-            MorphBlob(Bento.Lime.copy(alpha = 0.12f), Modifier.size(200.dp).align(Alignment.TopEnd).offset(x = 70.dp, y = (-70).dp), seed = 6)
             Column(Modifier.padding(20.dp)) {
                 Text("Spent this month", style = MaterialTheme.typography.titleSmall, color = glass.heroMuted)
                 CountUpText(r.thisMonth, { Fmt.money(it) }, HeroNumber, color = Bento.Lime)
@@ -285,7 +292,6 @@ private fun HabitRow(habits: List<Habit>) {
 private fun HabitCard(h: Habit) {
     BentoTile(Modifier.width(230.dp), color = h.group.tint, contentColor = Bento.Ink, padding = 0.dp) {
         Box {
-            MorphBlob(Color.White.copy(alpha = 0.3f), Modifier.size(120.dp).align(Alignment.TopEnd).offset(x = 40.dp, y = (-40).dp), seed = h.payee.length)
             Column(Modifier.padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     BlobIcon(h.group.icon, Color.White.copy(alpha = 0.6f), size = 38.dp)

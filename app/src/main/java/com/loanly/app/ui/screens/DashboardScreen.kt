@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,6 +67,8 @@ fun DashboardScreen(
     spend: com.loanly.app.domain.SpendReport?,
     guard: com.loanly.app.domain.BounceGuardReport?,
     onOpenGuard: () -> Unit,
+    budgets: com.loanly.app.domain.BudgetReport? = null,
+    onOpenBudgets: () -> Unit = {},
     onTickDue: (DueItem) -> Unit,
     autoTracking: Boolean,
     messages: List<DetectedMessage>,
@@ -95,6 +98,7 @@ fun DashboardScreen(
             else -> BentoGrid(
                 summary, onAddIncome, onAddLoan, onOpenLoan, onOpenExpense, onOpenPlan, onOpenCashFlow,
                 onOpenMessages, onTickDue, autoTracking, messages, region, spend, onOpenSpending, guard, onOpenGuard,
+                budgets, onOpenBudgets,
             )
         }
     }
@@ -251,6 +255,8 @@ private fun BentoGrid(
     onOpenSpending: () -> Unit,
     guard: com.loanly.app.domain.BounceGuardReport?,
     onOpenGuard: () -> Unit,
+    budgets: com.loanly.app.domain.BudgetReport?,
+    onOpenBudgets: () -> Unit,
 ) {
     // A bounce on the way goes above everything else; a calm guard sits lower down.
     val urgentGuard = guard?.worst?.level?.let { it == com.loanly.app.domain.GuardLevel.SHORT || it == com.loanly.app.domain.GuardLevel.TIGHT } == true
@@ -277,6 +283,7 @@ private fun BentoGrid(
         }
         DebtFreeTile(s, Modifier.weight(1f).fillMaxHeight().popIn(3), onOpenPlan, onAddLoan)
     }
+    budgets?.let { BudgetAlertTile(it, onOpenBudgets, Modifier.popIn(4)) }
     insights.firstOrNull()?.let { InsightTile(it, Modifier.popIn(4), onOpenPlan) }
     UpNextTile(dues, Modifier.popIn(5), onTickDue) { d ->
         when {
@@ -287,9 +294,20 @@ private fun BentoGrid(
     }
     if (!urgentGuard && guard != null && guard.plans.isNotEmpty()) GuardHomeTile(guard, onOpenGuard, Modifier.popIn(5))
     if (s.activeLoans.isNotEmpty()) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MiniStat("Interest left", Fmt.compact(s.totalRemainingInterest), Modifier.weight(1f).popIn(6), FlowColors.Emi)
-            MiniStat("Average rate", Fmt.rate(Math.round(s.weightedRate * 100) / 100.0), Modifier.weight(1f).popIn(6), FlowColors.Needs)
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MiniStat("Interest left", Fmt.compact(s.totalRemainingInterest), Modifier.weight(1f).fillMaxHeight().popIn(6), FlowColors.Emi) {
+                // Of everything still to pay, how much is interest.
+                val share = (s.totalRemainingInterest / (s.totalRemainingInterest + s.totalOutstanding).coerceAtLeast(1.0)).toFloat()
+                LiquidBar(share, FlowColors.Emi, track = FlowColors.Emi.copy(alpha = 0.14f), height = 8.dp)
+                Spacer(Modifier.height(6.dp))
+                Text("${Fmt.pct(share.toDouble())} of what's left to pay", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            MiniStat("Average rate", Fmt.rate(Math.round(s.weightedRate * 100) / 100.0), Modifier.weight(1f).fillMaxHeight().popIn(6), FlowColors.Needs) {
+                val rates = s.activeLoans.map { it.loan.annualRate }
+                GlowBars(rates, FlowColors.Needs, height = 34.dp, highlight = rates.indices.maxByOrNull { rates[it] })
+                Spacer(Modifier.height(6.dp))
+                Text("Rate of each loan", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
     Box(Modifier.popIn(7)) { MoneyFlowCard(s, spend, onOpenCashFlow, onOpenSpending) }
@@ -305,50 +323,65 @@ private fun BentoGrid(
 private fun HeroTile(s: FinanceSummary, modifier: Modifier, onOpen: () -> Unit) {
     val g = LocalGlass.current
     val month = s.today.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)
-    BentoTile(modifier.fillMaxWidth(), color = g.heroColor, contentColor = g.onHero, onClick = onOpen, onClickLabel = "Open cash flow", padding = 18.dp) {
-        Row(verticalAlignment = Alignment.Bottom) {
+    BentoTile(modifier.fillMaxWidth(), color = g.heroColor, contentColor = g.onHero, onClick = onOpen, onClickLabel = "Open cash flow", padding = 20.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Free cash · $month", style = MaterialTheme.typography.labelLarge, color = g.heroMuted)
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
                 CountUpText(s.freeCash, Fmt::money, HeroNumber, color = if (s.freeCash >= 0) g.heroAccent else FlowColors.Emi)
-                Spacer(Modifier.height(10.dp))
                 if (s.monthlyIncome > 0) {
-                    Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 10.dp, vertical = 5.dp)) {
-                        Text(
-                            "${Fmt.pct(s.savingsRate)} saved · ${Fmt.pct(s.totalOutflow / s.monthlyIncome)} committed",
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "${Fmt.pct(s.totalOutflow / s.monthlyIncome)} of income is committed",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = g.heroMuted,
+                    )
                 }
             }
-            val base = s.monthlyIncome.takeIf { it > 0 } ?: s.totalOutflow
-            AnimatedBars(
+            Spacer(Modifier.width(12.dp))
+            DonutRing(
                 listOf(
-                    Bar("E", s.totalEmi, Color(0xFF3A3B33)),
-                    Bar("N", s.needs, Color(0xFF3A3B33)),
-                    Bar("W", s.wants, Color(0xFF3A3B33)),
-                    Bar("S", s.savingContributions, Color(0xFF3A3B33)),
-                    Bar("F", s.freeCash.coerceAtLeast(0.0), g.heroAccent),
-                ).map { it.copy(value = if (base > 0) it.value / base else 0.0) },
-                Modifier.height(96.dp),
-                labelColor = g.heroMuted,
-            )
+                    s.totalEmi to FlowColors.Emi,
+                    s.needs to FlowColors.Needs,
+                    s.wants to FlowColors.Wants,
+                    s.savingContributions to FlowColors.Savings,
+                    s.freeCash.coerceAtLeast(0.0) to Bento.Lime,
+                ),
+                Modifier.size(96.dp),
+                stroke = 9.dp,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        Fmt.pct(s.savingsRate),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (s.savingsRate < 0) FlowColors.Emi else g.heroAccent,
+                    )
+                    Text("saved", style = MaterialTheme.typography.labelSmall, color = g.heroMuted)
+                }
+            }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth()) {
-            HeroStat("Income", s.monthlyIncome, Modifier.weight(1f))
-            HeroStat("EMIs", s.totalEmi, Modifier.weight(1f))
-            HeroStat("Expenses", s.totalExpenses, Modifier.weight(1f))
+            HeroStat("Income", s.monthlyIncome, Bento.Lime, Modifier.weight(1f))
+            HeroStat("EMIs", s.totalEmi, FlowColors.Emi, Modifier.weight(1f))
+            HeroStat("Needs", s.needs, FlowColors.Needs, Modifier.weight(1f))
+            HeroStat("Wants", s.wants, FlowColors.Wants, Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-private fun HeroStat(label: String, value: Double, modifier: Modifier) {
+private fun HeroStat(label: String, value: Double, dot: Color, modifier: Modifier) {
     val g = LocalGlass.current
     Column(modifier) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = g.heroMuted)
-        Text(Fmt.compact(value), style = MaterialTheme.typography.titleMedium, color = g.onHero)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(dot))
+            Spacer(Modifier.width(5.dp))
+            Text(label, style = MaterialTheme.typography.labelSmall, color = g.heroMuted, maxLines = 1)
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(Fmt.compact(value), style = MaterialTheme.typography.titleMedium, color = g.onHero, maxLines = 1)
     }
 }
 
@@ -372,24 +405,31 @@ private fun OverdueTile(s: FinanceSummary, modifier: Modifier, onOpen: () -> Uni
 private fun HealthTile(s: FinanceSummary, modifier: Modifier, onOpen: () -> Unit) {
     // The tile's colour carries the verdict, in the same bands as the label:
     // lime for Good and Excellent, amber for Fair, coral for Needs attention.
-    val (fill, cookie) = when {
-        s.healthScore >= 65 -> Bento.Lime to Bento.LimeDeep
-        s.healthScore >= 45 -> Bento.Amber to Bento.AmberDeep
-        else -> Bento.Coral to Bento.CoralDeep
+    val fill = when {
+        s.healthScore >= 65 -> Bento.Lime
+        s.healthScore >= 45 -> Bento.Amber
+        else -> Bento.Coral
     }
     val tile by androidx.compose.animation.animateColorAsState(fill, label = "health")
-    val shape by androidx.compose.animation.animateColorAsState(cookie, label = "cookie")
-    BentoTile(modifier, color = tile, contentColor = Bento.Ink, onClick = onOpen, onClickLabel = "Open plan", padding = 0.dp) {
-        Box(Modifier.fillMaxWidth().heightIn(min = 148.dp)) {
-            SpinningCookie(shape, Modifier.size(150.dp).align(Alignment.BottomEnd).offset(x = 40.dp, y = 44.dp))
-            Column(Modifier.padding(14.dp)) {
-                Text("Health score", style = MaterialTheme.typography.labelLarge)
-                Spacer(Modifier.height(6.dp))
-                CountUpText(s.healthScore.toDouble(), { it.toInt().toString() }, MaterialTheme.typography.displayMedium)
-                Text(s.healthLabel, style = MaterialTheme.typography.labelLarge)
-                Text("FOIR ${Fmt.pct(s.debtToIncome)}", style = MaterialTheme.typography.labelMedium)
+    BentoTile(modifier, color = tile, contentColor = Bento.Ink, onClick = onOpen, onClickLabel = "Open plan", padding = 14.dp) {
+        Text("Health score", style = MaterialTheme.typography.labelLarge)
+        Spacer(Modifier.height(4.dp))
+        RingGauge(
+            s.healthScore / 100f,
+            Bento.Ink,
+            Modifier.size(104.dp).align(Alignment.CenterHorizontally),
+            stroke = 8.dp,
+            track = Bento.Ink.copy(alpha = 0.14f),
+            tickColor = Bento.Ink.copy(alpha = 0.3f),
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CountUpText(s.healthScore.toDouble(), { it.toInt().toString() }, MaterialTheme.typography.headlineLarge)
+                Text("of 100", style = MaterialTheme.typography.labelSmall, color = Bento.Ink.copy(alpha = 0.6f))
             }
         }
+        Spacer(Modifier.weight(1f))
+        Text(s.healthLabel, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+        Text("FOIR ${Fmt.pct(s.debtToIncome)}", style = MaterialTheme.typography.labelMedium, color = Bento.Ink.copy(alpha = 0.65f))
     }
 }
 
@@ -409,22 +449,32 @@ private fun DebtFreeTile(s: FinanceSummary, modifier: Modifier, onOpenPlan: () -
         return
     }
     val principal = s.activeLoans.sumOf { it.loan.principal }
-    val repaid = if (principal > 0) (s.activeLoans.sumOf { it.principalRepaid } / principal).toFloat() else 0f
+    val repaid = if (principal > 0) s.activeLoans.sumOf { it.principalRepaid } / principal else 0.0
+    // The total balance month by month until the last EMI, thinned to a few dozen points.
+    val curve = remember(s) {
+        val b = com.loanly.app.domain.PayoffPlanner.baseline(s.activeLoans, s.today).balances
+        val step = (b.size / 36).coerceAtLeast(1)
+        b.filterIndexed { i, _ -> i % step == 0 || i == b.lastIndex }
+    }
     BentoTile(modifier, color = bg, contentColor = fg, onClick = onOpenPlan, onClickLabel = "Open plan", padding = 14.dp) {
         Text("Debt-free", style = MaterialTheme.typography.labelLarge)
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         val date = s.debtFreeDate
         Text(
             if (date != null) Fmt.monthYear(date) else "Not at this EMI",
             style = MaterialTheme.typography.headlineSmall,
             color = if (date != null) fg else Semantic.Bad,
+            maxLines = 1,
         )
-        s.monthsToDebtFree?.let { Text("${Fmt.duration(it)} to go", style = MaterialTheme.typography.labelMedium) }
-        Text("${Fmt.compact(s.totalOutstanding)} left", style = MaterialTheme.typography.labelMedium)
+        s.monthsToDebtFree?.let { Text("${Fmt.duration(it)} to go", style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = 0.7f)) }
         Spacer(Modifier.weight(1f))
         Spacer(Modifier.height(8.dp))
-        val animated by androidx.compose.animation.core.animateFloatAsState(repaid, BouncySpring, label = "repaid")
-        ThinProgress(animated, fg)
+        AreaChart(curve, if (dark) Bento.Lime else Bento.Ink, height = 46.dp, lineWidth = 1.6.dp, pulse = false)
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("${Fmt.compact(s.totalOutstanding)} left", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f), maxLines = 1)
+            Text("${Fmt.pct(repaid)} paid", style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = 0.7f), maxLines = 1)
+        }
     }
 }
 
@@ -442,7 +492,6 @@ private fun InsightTile(insight: com.loanly.app.domain.Insight, modifier: Modifi
     }
     BentoTile(modifier.fillMaxWidth(), color = tone.fill, contentColor = Bento.Ink, onClick = onOpen, onClickLabel = "Open plan", padding = 0.dp) {
         Box(Modifier.fillMaxWidth()) {
-            MorphBlob(Color.White.copy(alpha = 0.28f), Modifier.size(150.dp).align(Alignment.TopEnd).offset(x = 50.dp, y = (-50).dp), seed = 5)
             Column(Modifier.padding(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PulseDot(Bento.Ink, 7.dp)
@@ -535,15 +584,18 @@ private fun DueRow(d: DueItem, ticked: Boolean, onTick: (() -> Unit)?, onClick: 
 }
 
 @Composable
-private fun MiniStat(label: String, value: String, modifier: Modifier, accent: Color) {
+private fun MiniStat(label: String, value: String, modifier: Modifier, accent: Color, chart: @Composable () -> Unit = {}) {
     BentoTile(modifier, color = MaterialTheme.colorScheme.surfaceContainerLowest, padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(accent))
+            Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
             Spacer(Modifier.width(6.dp))
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(4.dp))
         Text(value, style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(10.dp))
+        chart()
     }
 }
 
@@ -570,40 +622,94 @@ private fun AnalyticsConsentTile(onAnswer: (Boolean) -> Unit) {
 }
 
 /**
- * Where the month's money goes, drawn as a river from income (and any shortfall) into EMIs,
- * needs, wants, saving and what's left. Under it, what bank messages say was actually spent.
+ * Where the month's money goes, drawn as glowing streams from income (and any shortfall) into
+ * EMIs, needs, wants, saving and what's left. "Actual" switches to what bank messages say was
+ * really spent this month, by kind. Under it, a line of the last 30 days of spending.
  */
 @Composable
 private fun MoneyFlowCard(s: FinanceSummary, spend: com.loanly.app.domain.SpendReport?, onOpenCashFlow: () -> Unit, onOpenSpending: () -> Unit) {
+    val hasActual = spend?.hasData == true && spend.thisMonth > 0
+    var actual by rememberSaveable { mutableStateOf(false) }
+    val showActual = actual && hasActual
     val shortfall = (-s.freeCash).coerceAtLeast(0.0)
-    val sinks = listOf(
-        RiverPart("EMIs", s.totalEmi, FlowColors.Emi),
-        RiverPart("Needs", s.needs, FlowColors.Needs),
-        RiverPart("Wants", s.wants, FlowColors.Wants),
-        RiverPart("Saving", s.savingContributions, FlowColors.Savings),
-        RiverPart("Left over", s.freeCash.coerceAtLeast(0.0), Bento.Lime),
-    ).filter { it.value > 0 }
-    val sources = listOf(
-        RiverPart("Income", s.monthlyIncome, Bento.Lime),
-        RiverPart("Shortfall", shortfall, Bento.Coral),
-    ).filter { it.value > 0 }
-    BentoTile(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerLow, onClick = onOpenCashFlow, onClickLabel = "Open cash flow", padding = 18.dp) {
-        Text("Where your money goes", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
-        Text(riverLine(s), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val (sources, sinks) = if (showActual) {
+        val neon = listOf(FlowColors.Emi, FlowColors.Needs, FlowColors.Wants, FlowColors.Savings, Bento.Lime, Color(0xFFFF5FA2))
+        val groups = spend!!.groups.filter { !it.group.isTransfer && it.amount > 0 }
+        val top = groups.take(5)
+        val rest = groups.drop(5).sumOf { it.amount }
+        val parts = top.mapIndexed { i, g -> RiverPart(g.group.label, g.amount, neon[i]) } +
+            listOfNotNull(if (rest > 0) RiverPart("Everything else", rest, neon[5]) else null)
+        listOf(RiverPart("Spent", parts.sumOf { it.value }, Bento.Lime)) to parts
+    } else {
+        listOf(
+            RiverPart("Income", s.monthlyIncome, Bento.Lime),
+            RiverPart("Shortfall", shortfall, Bento.Coral),
+        ).filter { it.value > 0 } to listOf(
+            RiverPart("EMIs", s.totalEmi, FlowColors.Emi),
+            RiverPart("Needs", s.needs, FlowColors.Needs),
+            RiverPart("Wants", s.wants, FlowColors.Wants),
+            RiverPart("Saving", s.savingContributions, FlowColors.Savings),
+            RiverPart("Left over", s.freeCash.coerceAtLeast(0.0), Bento.Lime),
+        ).filter { it.value > 0 }
+    }
+    BentoTile(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerLow, padding = 18.dp) {
+        Text("Where your money goes", style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            if (showActual) "What your bank messages say went out this month, by kind. Transfers to people and your own accounts are left out."
+            else riverLine(s),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (hasActual) {
+            Spacer(Modifier.height(12.dp))
+            FlowModeSwitch(showActual) { actual = it }
+        }
         Spacer(Modifier.height(14.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("In ${Fmt.compact(s.monthlyIncome)}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black)
-            if (shortfall > 0) {
-                Text(" + ", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("${Fmt.compact(shortfall)} short", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black, color = Bento.Coral)
+            if (showActual) {
+                Text("Spent ${Fmt.compact(spend!!.thisMonth)}", style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.weight(1f))
+                Text("day ${s.today.dayOfMonth} of ${s.today.lengthOfMonth()}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Text("In ${Fmt.compact(s.monthlyIncome)}", style = MaterialTheme.typography.labelLarge)
+                if (shortfall > 0) {
+                    Text(" + ", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${Fmt.compact(shortfall)} short", style = MaterialTheme.typography.labelLarge, color = Bento.Coral)
+                }
+                Spacer(Modifier.weight(1f))
+                Text("Out ${Fmt.compact(s.totalOutflow)}", style = MaterialTheme.typography.labelLarge)
             }
-            Spacer(Modifier.weight(1f))
-            Text("Out ${Fmt.compact(s.totalOutflow)}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black)
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         if (sinks.isNotEmpty() && sources.isNotEmpty()) FlowRiver(sources, sinks)
+        Spacer(Modifier.height(6.dp))
+        Text("Tap a stream to focus on it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
         Spacer(Modifier.height(14.dp))
         SpendStrip(spend, onOpenSpending)
+    }
+}
+
+/** Planned / Actual, as a small two-way switch. */
+@Composable
+private fun FlowModeSwitch(actual: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(3.dp),
+    ) {
+        listOf(false to "Planned", true to "Actual").forEach { (value, label) ->
+            val on = value == actual
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (on) Bento.Ink else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (on) Bento.Lime else Color.Transparent)
+                    .clickable(role = Role.Tab) { onChange(value) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
     }
 }
 
@@ -619,35 +725,44 @@ private fun riverLine(s: FinanceSummary): String {
     else "Of every ${Fmt.compact(100.0)} you earn: $parts, and ${per100(s.freeCash)} stays with you."
 }
 
-/** What bank messages say was really spent this month, leading to the history screen. */
+/** What bank messages say was really spent: the last 30 days as a line, leading to the history screen. */
 @Composable
 private fun SpendStrip(spend: com.loanly.app.domain.SpendReport?, onOpen: () -> Unit) {
     val has = spend?.hasData == true
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Bento.Ink).clickable(onClickLabel = "Open spending history", onClick = onOpen).padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Bento.Ink).clickable(onClickLabel = "Open spending history", onClick = onOpen).padding(14.dp),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                if (has) "Actually spent so far · ${Fmt.compact(spend!!.thisMonth)}" else "See your real spending",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Black,
-                color = Bento.Lime,
-            )
-            Text(
-                if (has) {
-                    val h = spend!!.habits.firstOrNull()
-                    h?.let { "Top habit: ${it.payee}, ${Fmt.compact(it.perMonth)} a month" } ?: "History, habits and where it went"
-                } else "History and habits from your bank messages",
-                style = MaterialTheme.typography.bodySmall,
-                color = Bento.Bone.copy(alpha = 0.7f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (has) "Actually spent · ${Fmt.compact(spend!!.thisMonth)}" else "See your real spending",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Bento.Lime,
+                )
+                Text(
+                    if (has) {
+                        val h = spend!!.habits.firstOrNull()
+                        h?.let { "Top habit: ${it.payee}, ${Fmt.compact(it.perMonth)} a month" } ?: "History, habits and where it went"
+                    } else "History and habits from your bank messages",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Bento.Bone.copy(alpha = 0.7f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.size(34.dp).clip(CircleShape).background(Bento.Lime), contentAlignment = Alignment.Center) {
+                Icon(Lucide.ArrowUpRight, contentDescription = null, tint = Bento.Ink, modifier = Modifier.size(17.dp))
+            }
         }
-        Spacer(Modifier.width(10.dp))
-        Box(Modifier.size(36.dp).clip(CircleShape).background(Bento.Lime), contentAlignment = Alignment.Center) {
-            Icon(Lucide.ArrowUpRight, contentDescription = null, tint = Bento.Ink, modifier = Modifier.size(18.dp))
+        if (has) {
+            val days = spend!!.daily.takeLast(30)
+            Spacer(Modifier.height(10.dp))
+            AreaChart(days.map { it.second }, Bento.Lime, height = 54.dp, lineWidth = 1.8.dp, target = spend.dailyAvg.takeIf { it > 0 }, targetColor = Bento.Bone.copy(alpha = 0.35f))
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                Text("30 days ago", style = MaterialTheme.typography.labelSmall, color = Bento.Bone.copy(alpha = 0.5f), modifier = Modifier.weight(1f))
+                Text("today", style = MaterialTheme.typography.labelSmall, color = Bento.Bone.copy(alpha = 0.5f))
+            }
         }
     }
 }
@@ -691,7 +806,6 @@ private fun Welcome(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         BentoTile(Modifier.fillMaxWidth().popIn(1), color = LocalGlass.current.heroColor, contentColor = LocalGlass.current.onHero, padding = 20.dp) {
             Box(Modifier.fillMaxWidth()) {
-                SpinningCookie(Bento.Lime, Modifier.size(96.dp).align(Alignment.TopEnd).offset(x = 34.dp, y = (-44).dp))
                 Column {
                     Text("Welcome to", style = MaterialTheme.typography.titleMedium, color = LocalGlass.current.heroMuted)
                     Text("EMI Track", style = MaterialTheme.typography.displaySmall, color = Bento.Lime)

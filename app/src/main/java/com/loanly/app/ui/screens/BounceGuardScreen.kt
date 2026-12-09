@@ -118,7 +118,6 @@ fun GuardHomeTile(r: BounceGuardReport, onOpen: () -> Unit, modifier: Modifier =
     }
     BentoTile(modifier.fillMaxWidth(), color = p.level.fill, contentColor = Bento.Ink, onClick = onOpen, onClickLabel = "Open bounce guard", padding = 0.dp) {
         Box(Modifier.fillMaxWidth()) {
-            MorphBlob(Color.White.copy(alpha = 0.2f), Modifier.size(180.dp).align(Alignment.TopEnd).offset(x = 70.dp, y = (-70).dp), seed = 3)
             Column(Modifier.padding(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PulseDot(Bento.Ink, 8.dp)
@@ -272,7 +271,6 @@ private fun GuardHero(r: BounceGuardReport, modifier: Modifier) {
     val debits = r.plans.sumOf { it.debits.size }
     BentoTile(modifier.fillMaxWidth(), color = glass.heroColor, contentColor = Bento.Bone, padding = 0.dp) {
         Box(Modifier.fillMaxWidth()) {
-            MorphBlob((if (short.isNotEmpty()) Bento.Coral else Bento.Lime).copy(alpha = 0.14f), Modifier.size(210.dp).align(Alignment.TopEnd).offset(x = 70.dp, y = (-70).dp), seed = 8)
             Column(Modifier.padding(20.dp)) {
                 when {
                     short.isNotEmpty() -> {

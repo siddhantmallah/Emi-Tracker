@@ -224,7 +224,7 @@ fun TickButton(
     }
 }
 
-data class NavTab(val label: String, val icon: ImageVector, val glyph: NavGlyph? = null)
+data class NavTab(val label: String, val icon: ImageVector)
 
 /**
  * Floating ink pill. The selected tab stretches open to show its label on a lime pill; the

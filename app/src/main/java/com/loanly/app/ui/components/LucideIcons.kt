@@ -45,6 +45,7 @@ object Lucide {
     val House @Composable get() = v(L.drawable.lucide_ic_house)
     val Landmark @Composable get() = v(L.drawable.lucide_ic_landmark)
     val Wallet @Composable get() = v(L.drawable.lucide_ic_wallet)
+    val ArrowDownUp @Composable get() = v(L.drawable.lucide_ic_arrow_down_up)
     val Target @Composable get() = v(L.drawable.lucide_ic_target)
     val Settings @Composable get() = v(L.drawable.lucide_ic_settings)
     val ArrowLeft @Composable get() = v(L.drawable.lucide_ic_arrow_left)

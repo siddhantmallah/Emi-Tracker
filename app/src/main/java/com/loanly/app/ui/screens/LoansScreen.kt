@@ -50,7 +50,7 @@ fun LoansScreen(
 ) {
     LoanlyScaffold(
         title = "Loans",
-        floatingActionButton = { GooAddButton(listOf(GooAction("Add loan", Lucide.Landmark, onAdd)), contentDescription = "Add loan") },
+        actions = { HeaderAddButton(listOf(GooAction("Add loan", Lucide.Landmark, onAdd)), contentDescription = "Add loan") },
     ) { padding ->
         when {
             summary == null -> LoadingBox(padding)
@@ -148,15 +148,15 @@ private fun LoansHero(s: FinanceSummary, modifier: Modifier) {
                     color = glass.heroMuted,
                 )
             }
-            LiquidOrb(repaid, Bento.Lime, Modifier.size(112.dp), track = Color.White.copy(alpha = 0.08f)) {
+            RingGauge(repaid, Bento.Lime, Modifier.size(112.dp), stroke = 8.dp, track = Color.White.copy(alpha = 0.08f), tickColor = Color.White.copy(alpha = 0.18f)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         Fmt.pct(repaid.toDouble()),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Black,
-                        color = if (repaid > 0.55f) Bento.Ink else Bento.Bone,
+                        color = Bento.Bone,
                     )
-                    Text("repaid", style = MaterialTheme.typography.labelSmall, color = if (repaid > 0.4f) Bento.Ink else glass.heroMuted)
+                    Text("repaid", style = MaterialTheme.typography.labelSmall, color = glass.heroMuted)
                 }
             }
         }
@@ -304,7 +304,6 @@ private fun LoansEmpty(padding: PaddingValues, onAdd: () -> Unit) {
     ) {
         BentoTile(Modifier.fillMaxWidth().popIn(0), color = Bento.Lime, contentColor = Bento.Ink, padding = 0.dp) {
             Box(Modifier.fillMaxWidth().height(240.dp)) {
-                MorphBlob(Bento.LimeDeep, Modifier.size(220.dp).align(Alignment.BottomEnd).offset(x = 60.dp, y = 60.dp))
                 Column(Modifier.padding(22.dp).align(Alignment.BottomStart)) {
                     BlobIcon(Lucide.Landmark, Color.White.copy(alpha = 0.6f), size = 52.dp)
                     Spacer(Modifier.height(14.dp))

@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -140,77 +141,6 @@ fun DrawScope.drawGooTrail(trail: GooTrail, width: Float, height: Float, color: 
 }
 
 /**
- * The floating tab bar. A lime blob flows from tab to tab: it stretches, leaves a droplet
- * behind and swallows it again when it lands. The chosen tab opens up to show its name.
- */
-@Composable
-fun GooNavBar(tabs: List<NavTab>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val haptics = LocalHapticFeedback.current
-    val density = LocalDensity.current
-    val dark = LocalGlass.current.isDark
-    val n = tabs.size
-    val wide = 2.2f
-    val gap = 4.dp
-    val gapPx = with(density) { gap.toPx() }
-    var inner by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-    val unit = if (inner.width == 0) 0f else (inner.width - gapPx * (n - 1)) / (n - 1 + wide)
-    val trail = remember { GooTrail() }
-    LaunchedEffect(selected, inner.width) {
-        if (inner.width > 0) trail.moveTo(selected * (unit + gapPx) + unit * wide / 2f)
-    }
-    Box(
-        modifier
-            .height(64.dp)
-            .shadow(20.dp, RoundedCornerShape(32.dp), ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.35f))
-            .clip(RoundedCornerShape(32.dp))
-            .background(if (dark) Color(0xFF24251F) else Bento.Ink)
-            .padding(6.dp)
-            .onSizeChanged { inner = it },
-    ) {
-        Canvas(Modifier.matchParentSize().goo(8.dp)) {
-            if (unit > 0f) drawGooTrail(trail, unit * wide - 2.dp.toPx(), size.height - 4.dp.toPx(), Bento.Lime)
-        }
-        Row(Modifier.matchParentSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            tabs.forEachIndexed { i, tab ->
-                val on = i == selected
-                val weight by animateFloatAsState(if (on) wide else 1f, spring(dampingRatio = 0.62f, stiffness = 420f), label = "w")
-                val fg by animateColorAsState(if (on) Bento.Ink else Color(0xFFA9AA9F), label = "fg")
-                val interaction = remember { MutableInteractionSource() }
-                Row(
-                    Modifier
-                        .weight(weight)
-                        .fillMaxHeight()
-                        .springPress(interaction, 0.88f)
-                        .clickable(interaction, indication = null, role = Role.Tab, onClickLabel = tab.label) {
-                            if (!on) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                            onSelect(i)
-                        }
-                        .semantics { contentDescription = tab.label },
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (tab.glyph != null) {
-                        LiquidGlyph(tab.glyph, on, tint = fg, cutColor = Bento.Lime, size = 24.dp)
-                    } else {
-                        Icon(tab.icon, contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
-                    }
-                    AnimatedVisibility(on, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
-                        Text(
-                            tab.label,
-                            color = fg,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
  * A segmented switch whose selection is a blob of ink (lime in dark mode) that flows between
  * options with the same liquid trail as the tab bar.
  */
@@ -276,9 +206,8 @@ fun LiquidSegmented(
 data class GooAction(val label: String, val icon: ImageVector, val onClick: () -> Unit)
 
 /**
- * The add button: a lime drop with a smaller drop circling inside its skin. With one action
- * it runs it; with several, tapping it pours the options upward as droplets that pull out of
- * the main drop and snap back when it closes.
+ * The add button: a glowing lime square. With one action it runs it; with several, tapping
+ * it slides the options up above it.
  */
 @Composable
 fun GooAddButton(actions: List<GooAction>, modifier: Modifier = Modifier, contentDescription: String = "Add") {
@@ -301,10 +230,6 @@ fun GooAddButton(actions: List<GooAction>, modifier: Modifier = Modifier, conten
             }
         }
     }
-    val orbit by rememberInfiniteTransition(label = "orbit").animateFloat(
-        0f, (2 * PI).toFloat(), infiniteRepeatable(tween(5200, easing = LinearEasing)), label = "a",
-    )
-    val dropSize by animateFloatAsState(if (open) 0f else 1f, label = "drop")
     val turn by animateFloatAsState(if (open) 45f else 0f, spring(dampingRatio = 0.5f, stiffness = 300f), label = "turn")
     val press = remember { MutableInteractionSource() }
 
@@ -313,21 +238,24 @@ fun GooAddButton(actions: List<GooAction>, modifier: Modifier = Modifier, conten
             Modifier
                 .align(Alignment.BottomEnd)
                 .width(canvasW)
-                .fillMaxHeight()
-                .goo(10.dp),
+                .fillMaxHeight(),
         ) {
             val cx = size.width / 2f
             val cy = size.height - size.width / 2f
             val r = mainR.toPx()
-            drawCircle(Bento.Lime, r, Offset(cx, cy))
-            // A small drop that rolls around just inside the skin, making it bulge as it goes.
-            val dr = 9.dp.toPx() * dropSize
-            if (dr > 0.5f) drawCircle(Bento.Lime, dr, Offset(cx + cos(orbit) * (r + 2.dp.toPx()), cy + sin(orbit) * (r + 2.dp.toPx())))
+            // A soft lime glow, then a rounded square with a light top edge.
+            drawRoundRect(Bento.Lime.copy(alpha = 0.18f), Offset(cx - r - 6.dp.toPx(), cy - r - 4.dp.toPx()), Size(2 * r + 12.dp.toPx(), 2 * r + 12.dp.toPx()), CornerRadius(26.dp.toPx()))
+            drawRoundRect(
+                Brush.verticalGradient(listOf(Color(0xFFD9FF5A), Bento.Lime), startY = cy - r, endY = cy + r),
+                Offset(cx - r, cy - r), Size(2 * r, 2 * r), CornerRadius(20.dp.toPx()),
+            )
             if (multi) {
                 progress.forEachIndexed { i, p ->
-                    val v = p.value
-                    val y = cy - (i + 1) * spacing.toPx() * v
-                    drawCircle(Bento.Lime, 25.dp.toPx() * (0.35f + 0.65f * v.coerceIn(0f, 1f)), Offset(cx, y))
+                    val v = p.value.coerceIn(0f, 1f)
+                    if (v > 0.01f) {
+                        val y = cy - (i + 1) * spacing.toPx() * p.value
+                        drawCircle(Bento.Lime.copy(alpha = v), 25.dp.toPx(), Offset(cx, y))
+                    }
                 }
             }
         }
@@ -381,7 +309,7 @@ fun GooAddButton(actions: List<GooAction>, modifier: Modifier = Modifier, conten
                 .padding(end = (canvasW - mainR * 2) / 2, bottom = (canvasW - mainR * 2) / 2)
                 .size(mainR * 2)
                 .springPress(press, 0.86f)
-                .clip(RoundedCornerShape(mainR))
+                .clip(RoundedCornerShape(20.dp))
                 .clickable(press, indication = null, role = Role.Button, onClickLabel = if (multi) (if (open) "Close" else "Show add options") else actions.firstOrNull()?.label) {
                     haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                     if (multi) open = !open else actions.firstOrNull()?.onClick?.invoke()

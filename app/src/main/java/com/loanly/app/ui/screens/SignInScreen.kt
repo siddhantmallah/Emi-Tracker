@@ -55,7 +55,6 @@ fun SignInScreen(vm: AccountViewModel, onBack: () -> Unit, onSignedIn: () -> Uni
             val g = LocalGlass.current
             BentoTile(Modifier.fillMaxWidth().popIn(0), color = g.heroColor, contentColor = g.onHero, padding = 22.dp) {
                 Box(Modifier.fillMaxWidth()) {
-                    SpinningCookie(Bento.Lime, Modifier.size(96.dp).align(Alignment.TopEnd).offset(x = 34.dp, y = (-44).dp))
                     Column {
                         Text("Your money,", style = MaterialTheme.typography.displaySmall)
                         Text("synced.", style = MaterialTheme.typography.displaySmall, color = Bento.Lime)

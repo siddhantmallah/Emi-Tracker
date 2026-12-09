@@ -62,11 +62,11 @@ fun CashFlowScreen(
     val scope = rememberCoroutineScope()
     LoanlyScaffold(
         title = "Cash flow",
-        floatingActionButton = {
-            GooAddButton(
+        actions = {
+            HeaderAddButton(
                 listOf(
-                    GooAction("Expense", Lucide.ReceiptText, onAddExpense),
-                    GooAction("Income", Lucide.Banknote, onAddIncome),
+                    GooAction("Add expense", Lucide.ReceiptText, onAddExpense),
+                    GooAction("Add income", Lucide.Banknote, onAddIncome),
                 ),
                 contentDescription = "Add expense or income",
             )
@@ -157,7 +157,6 @@ private fun HistoryTeaser(spend: com.loanly.app.domain.SpendReport?, onOpen: () 
     val has = spend?.hasData == true
     BentoTile(modifier.fillMaxWidth(), color = Pastel.Lavender, contentColor = Bento.Ink, onClick = onOpen, onClickLabel = "Open spending history", padding = 0.dp) {
         Box(Modifier.fillMaxWidth()) {
-            MorphBlob(Color.White.copy(alpha = 0.35f), Modifier.size(150.dp).align(Alignment.TopEnd).offset(x = 50.dp, y = (-50).dp), seed = 11)
             Column(Modifier.padding(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("HISTORY & HABITS", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp, modifier = Modifier.weight(1f))
@@ -369,18 +368,18 @@ private fun IncomeHero(s: FinanceSummary, modifier: Modifier) {
                 Text(Fmt.money(s.monthlyIncome * 12) + " a year", style = MaterialTheme.typography.bodyMedium, color = glass.heroMuted)
             }
             if (days != null && main != null) {
-                LiquidOrb(progress, Bento.Lime, Modifier.size(108.dp), track = Color.White.copy(alpha = 0.08f)) {
+                RingGauge(progress, Bento.Lime, Modifier.size(108.dp), stroke = 8.dp, track = Color.White.copy(alpha = 0.08f), tickColor = Color.White.copy(alpha = 0.18f)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             if (days == 0L) "Today" else "$days",
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Black,
-                            color = if (progress > 0.55f) Bento.Ink else Bento.Bone,
+                            color = Bento.Bone,
                         )
                         Text(
                             if (days == 0L) "payday" else if (days == 1L) "day to pay" else "days to pay",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (progress > 0.4f) Bento.Ink else glass.heroMuted,
+                            color = glass.heroMuted,
                         )
                     }
                 }
@@ -472,7 +471,6 @@ fun EmptyTile(icon: androidx.compose.ui.graphics.vector.ImageVector, title: Stri
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         BentoTile(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerLow, padding = 0.dp) {
             Box(Modifier.fillMaxWidth().heightIn(min = 200.dp)) {
-                MorphBlob(Bento.Lime.copy(alpha = 0.55f), Modifier.size(180.dp).align(Alignment.TopEnd).offset(x = 50.dp, y = (-40).dp))
                 Column(Modifier.padding(22.dp).align(Alignment.BottomStart)) {
                     BlobIcon(icon, Bento.Lime, size = 50.dp)
                     Spacer(Modifier.height(14.dp))

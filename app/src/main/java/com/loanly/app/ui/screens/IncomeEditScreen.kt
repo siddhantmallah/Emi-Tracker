@@ -75,7 +75,6 @@ fun IncomeEditScreen(
                 autoFocus = existing == null,
                 modifier = Modifier.popIn(0),
                 decoration = {
-                    MorphBlob(Color.White.copy(alpha = 0.32f), Modifier.size(170.dp).align(Alignment.TopEnd).offset(x = 50.dp, y = (-50).dp))
                 },
             )
             Text(

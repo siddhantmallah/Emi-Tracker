@@ -258,6 +258,9 @@ object SpendIntel {
     /** A personal UPI address in the text, like "name@okicici" or "98xxxx@ybl". */
     private val personalVpa = Regex("""[a-z0-9.\-_]+@(ok[a-z]+|ybl|ibl|axl|apl|paytm|upi)\b""", RegexOption.IGNORE_CASE)
 
+    /** The spending group a planned expense's category belongs to. */
+    fun groupFor(c: ExpenseCategory?): SpendGroup = fromCategory(c)
+
     private fun fromCategory(c: ExpenseCategory?): SpendGroup = when (c) {
         ExpenseCategory.DINING -> SpendGroup.FOOD
         ExpenseCategory.GROCERIES, ExpenseCategory.HOUSEHOLD -> SpendGroup.GROCERY

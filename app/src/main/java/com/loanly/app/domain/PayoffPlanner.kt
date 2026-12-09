@@ -16,6 +16,8 @@ data class PlanResult(
     val closes: Boolean,
     val debtFreeDate: LocalDate?,
     val events: List<ClosureEvent>,
+    /** Total balance still owed at the start and after each month, for charts. */
+    val balances: List<Double> = emptyList(),
 )
 
 /**
@@ -46,6 +48,7 @@ object PayoffPlanner {
         var month = 0
         var interest = 0.0
         val events = mutableListOf<ClosureEvent>()
+        val balances = mutableListOf(tracks.sumOf { it.balance.coerceAtLeast(0.0) })
 
         while (tracks.any { it.closedAt == null } && month < LoanMath.MAX_MONTHS) {
             month++
@@ -80,6 +83,7 @@ object PayoffPlanner {
                     events += ClosureEvent(t.status.loan.id, t.status.loan.name, month, firstDue.plusMonths((month - 1).toLong()))
                 }
             }
+            balances += tracks.sumOf { it.balance.coerceAtLeast(0.0) }
         }
 
         val closes = tracks.all { it.closedAt != null }
@@ -89,6 +93,7 @@ object PayoffPlanner {
             closes = closes,
             debtFreeDate = if (closes) firstDue.plusMonths((month - 1).toLong()) else null,
             events = events,
+            balances = balances,
         )
     }
 }

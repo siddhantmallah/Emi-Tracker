@@ -36,6 +36,10 @@ data class AppSettings(
     val lastSyncAt: Long = 0,
     /** Loan id → the bank account ("HSBC|4821") the user said its EMI is debited from. */
     val loanAccounts: Map<Long, String> = emptyMap(),
+    /** Monthly budgets: "FOOD" (a spending group) or "ALL" → amount. */
+    val budgets: Map<String, Double> = emptyMap(),
+    /** Budget alerts already sent this month, e.g. "2026-12|FOOD|80". */
+    val budgetAlertsSent: Set<String> = emptySet(),
 )
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings")
@@ -54,7 +58,16 @@ class SettingsStore(private val context: Context) {
         val region = stringPreferencesKey("region")
         val analyticsConsent = booleanPreferencesKey("analytics_consent")
         val loanAccounts = stringPreferencesKey("loan_accounts")
+        val budgets = stringPreferencesKey("budgets")
+        val budgetAlerts = stringPreferencesKey("budget_alerts_sent")
     }
+
+    private fun decodeBudgets(raw: String?): Map<String, Double> = raw.orEmpty().lines().mapNotNull { line ->
+        val amount = line.substringAfter('=', "").toDoubleOrNull() ?: return@mapNotNull null
+        line.substringBefore('=') to amount
+    }.toMap()
+
+    private fun decodeIds(raw: String?): Set<String> = raw.orEmpty().lines().filter { it.isNotBlank() }.toSet()
 
     private fun decodeAccounts(raw: String?): Map<Long, String> = raw.orEmpty().lines().mapNotNull { line ->
         val id = line.substringBefore('=', "").toLongOrNull() ?: return@mapNotNull null
@@ -73,6 +86,8 @@ class SettingsStore(private val context: Context) {
             autoSync = p[Keys.autoSync] ?: true,
             lastSyncAt = p[Keys.lastSyncAt] ?: 0,
             loanAccounts = decodeAccounts(p[Keys.loanAccounts]),
+            budgets = decodeBudgets(p[Keys.budgets]),
+            budgetAlertsSent = decodeIds(p[Keys.budgetAlerts]),
         )
     }
 
@@ -85,6 +100,23 @@ class SettingsStore(private val context: Context) {
     suspend fun acceptTrackingDisclosure() = put(Keys.disclosure, true)
     suspend fun setAutoSync(on: Boolean) = put(Keys.autoSync, on)
     suspend fun setLastSyncAt(millis: Long) = put(Keys.lastSyncAt, millis)
+
+    /** Sets the monthly budgets in [changes]; a null amount removes that budget. */
+    suspend fun setBudgets(changes: Map<String, Double?>) {
+        context.settingsDataStore.edit { p ->
+            val m = decodeBudgets(p[Keys.budgets]).toMutableMap()
+            changes.forEach { (k, v) -> if (v == null || v <= 0) m.remove(k) else m[k] = v }
+            p[Keys.budgets] = m.entries.joinToString("\n") { "${it.key}=${it.value}" }
+        }
+    }
+
+    /** Records budget alerts as sent, and forgets earlier months'. */
+    suspend fun markBudgetAlerts(ids: List<String>, month: java.time.YearMonth) {
+        context.settingsDataStore.edit { p ->
+            val keep = (decodeIds(p[Keys.budgetAlerts]) + ids).filter { it.startsWith("$month|") }
+            p[Keys.budgetAlerts] = keep.joinToString("\n")
+        }
+    }
 
     /** Remembers which account pays a loan; null forgets it, so the app works it out again. */
     suspend fun setLoanAccount(loanId: Long, accountKey: String?) {

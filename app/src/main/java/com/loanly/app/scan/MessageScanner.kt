@@ -167,6 +167,8 @@ class MessageWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         return try {
             (applicationContext as LoanlyApp).container.scanner
                 .ingestOne(source, inputData.getString(KEY_SENDER).orEmpty(), body, inputData.getLong(KEY_AT, System.currentTimeMillis()))
+            // A new debit may have pushed a budget over a line.
+            runCatching { com.loanly.app.reminders.BudgetAlerts.check(applicationContext) }
             Result.success()
         } catch (e: Exception) {
             if (runAttemptCount < 3) Result.retry() else Result.success()

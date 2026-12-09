@@ -18,8 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.graphics.Brush
 import com.loanly.app.BuildConfig
 import com.loanly.app.metrics.Metrics
-import com.loanly.app.ui.components.GooNavBar
-import com.loanly.app.ui.components.NavGlyph
+import com.loanly.app.ui.components.NeonNavBar
 import com.loanly.app.ui.components.NavTab
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -58,6 +57,7 @@ import com.loanly.app.ui.components.LocalBottomBarPadding
 import com.loanly.app.ui.components.Lucide
 import com.loanly.app.ui.components.glassHazeStyle
 import com.loanly.app.ui.screens.BounceGuardScreen
+import com.loanly.app.ui.screens.BudgetsScreen
 import com.loanly.app.ui.screens.CalculatorScreen
 import com.loanly.app.ui.screens.CashFlowScreen
 import com.loanly.app.ui.screens.DashboardScreen
@@ -92,6 +92,7 @@ object Routes {
     const val CALCULATOR = "calculator"
     const val SPENDING = "spending"
     const val BOUNCE_GUARD = "bounce-guard"
+    const val BUDGETS = "budgets"
 
     fun loanDetail(id: Long) = "loan/$id"
     fun loanEdit(id: Long? = null) = if (id == null) "loan-edit" else "loan-edit?id=$id"
@@ -109,16 +110,8 @@ private enum class TopTab(val route: String, val label: String) {
         @Composable get() = when (this) {
             HOME -> Lucide.House
             LOANS -> Lucide.Landmark
-            CASHFLOW -> Lucide.Wallet
+            CASHFLOW -> Lucide.ArrowDownUp
             PLAN -> Lucide.Target
-        }
-
-    val glyph: NavGlyph
-        get() = when (this) {
-            HOME -> NavGlyph.HOME
-            LOANS -> NavGlyph.LOANS
-            CASHFLOW -> NavGlyph.CASH
-            PLAN -> NavGlyph.PLAN
         }
 }
 
@@ -148,7 +141,7 @@ fun LoanlyRoot() {
     }
 
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val barHeight = if (currentTab != null) 64.dp + 12.dp + 16.dp + navInset else 0.dp
+    val barHeight = if (currentTab != null) 70.dp + 12.dp + 16.dp + navInset else 0.dp
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().hazeSource(haze)) {
             GlassBackdrop()
@@ -169,8 +162,8 @@ fun LoanlyRoot() {
                     .height(barHeight + 24.dp)
                     .background(Brush.verticalGradient(listOf(bg.copy(alpha = 0f), bg.copy(alpha = 0.92f), bg))),
             )
-            val tabs = TopTab.entries.map { NavTab(it.label, it.icon, it.glyph) }
-            GooNavBar(
+            val tabs = TopTab.entries.map { NavTab(it.label, it.icon) }
+            NeonNavBar(
                 tabs = tabs,
                 selected = TopTab.entries.indexOf(currentTab),
                 onSelect = { nav.navigateToTab(TopTab.entries[it].route) },
@@ -204,6 +197,10 @@ private fun LoanlyNavHost(nav: NavHostController, vm: MainViewModel, account: Ac
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             com.loanly.app.domain.BounceGuard.report(s, messages, java.time.LocalDate.now(), settings.loanAccounts)
         }
+    }
+    // Budgets against this month's spends, plus suggestions for groups without one.
+    val budgets = remember(spendReport, settings.budgets, summary) {
+        spendReport?.let { com.loanly.app.domain.Budgets.report(it, settings.budgets, summary?.expenses.orEmpty()) }
     }
     val idArg = navArgument("id") {
         type = NavType.LongType
@@ -256,6 +253,8 @@ private fun LoanlyNavHost(nav: NavHostController, vm: MainViewModel, account: Ac
                 spend = spendReport,
                 guard = guard,
                 onOpenGuard = { nav.navigate(Routes.BOUNCE_GUARD) },
+                budgets = budgets,
+                onOpenBudgets = { nav.navigate(Routes.BUDGETS) },
                 onTickDue = { d -> d.instalment?.let { vm.setEmiPaid(d.refId, it, true) } },
                 autoTracking = scan.smsAccess || scan.emailAccess,
                 messages = messages,
@@ -327,6 +326,18 @@ private fun LoanlyNavHost(nav: NavHostController, vm: MainViewModel, account: Ac
                 report = spendReport,
                 autoTracking = scan.smsAccess || scan.emailAccess,
                 onBack = { nav.popBackStack() },
+                onOpenMessages = { nav.navigate(Routes.MESSAGES) },
+                budgets = budgets,
+                onOpenBudgets = { nav.navigate(Routes.BUDGETS) },
+            )
+        }
+        composable(Routes.BUDGETS) {
+            BudgetsScreen(
+                report = budgets,
+                onBack = { nav.popBackStack() },
+                onSet = account::setBudget,
+                onSetAll = account::setBudgets,
+                autoTracking = scan.smsAccess || scan.emailAccess,
                 onOpenMessages = { nav.navigate(Routes.MESSAGES) },
             )
         }
