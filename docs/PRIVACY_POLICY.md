@@ -1,8 +1,8 @@
 # EMI Track – Privacy Policy
 
-_Last updated: [date of publishing]_
+_Last updated: 9 December 2026_
 
-EMI Track ("the app") is published by **[Fintech Solutio – legal entity name]** ("we"). This policy explains what the app collects, why, and the choices you have. Contact: **[support email]**.
+EMI Track ("the app") is published by **Siddhant Mallah, an independent developer** ("we"). This policy explains what the app collects, why, and the choices you have. Contact: open an issue at https://github.com/siddhantmallah/Emi-Tracker/issues.
 
 ## What stays on your phone
 
@@ -16,7 +16,7 @@ You can turn these off at any time in your phone's settings.
 
 If you create an account (Google, email and password, or phone number), we use **Google Firebase Authentication** to sign you in. Your loans, EMI payments, expenses and income are then stored in **Google Cloud Firestore** under your account, so you can restore them on another phone. Message text is never stored there.
 
-You can delete your account and its cloud data at any time in **Settings → Delete account**, or by emailing **[support email]**. We delete it within 30 days.
+You can delete your account and its cloud data at any time in **Settings → Delete account**, or by following the steps at https://siddhantmallah.github.io/Emi-Tracker/delete-account.html. We delete it within 30 days.
 
 ## Advertising
 

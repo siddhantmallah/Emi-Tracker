@@ -1,12 +1,12 @@
 # Launching EMI Track
 
-Package name: **`com.fintechsolutio.emitrack`** (`com.loanly.app` is already taken on Play).
+Package name: **`com.siddhantmallah.emitrack`** (`com.loanly.app` is already taken on Play).
 Pro product ID: **`emitrack_pro`** (one-time, non-consumable).
 
 ## 1. Firebase (accounts and cloud backup)
 
 1. In the Firebase console, open your project → **Add app → Android**.
-   - Package name: `com.fintechsolutio.emitrack`
+   - Package name: `com.siddhantmallah.emitrack`
    - Debug SHA-1: `7D:E5:A1:74:FC:B0:99:5F:4E:5F:97:00:DC:0D:52:19:DE:EE:F5:D5`
    - Debug SHA-256: `EC:90:3B:F3:AB:7B:B4:E7:34:AA:AA:1C:E8:C9:B3:E7:12:57:B2:09:FA:A0:E1:90:18:71:17:C6:3B:AF:07:13`
    - Later add the **upload key** and the **Play app signing key** fingerprints (Play Console → Test and release → App integrity). Google sign-in and phone OTP fail on Play installs without them.
@@ -18,7 +18,7 @@ Pro product ID: **`emitrack_pro`** (one-time, non-consumable).
 
 ## 2. AdMob
 
-1. Create an app in AdMob for `com.fintechsolutio.emitrack` and an **adaptive banner** ad unit.
+1. Create an app in AdMob for `com.siddhantmallah.emitrack` and an **adaptive banner** ad unit.
 2. Add the live IDs to `gradle.properties` (or `~/.gradle/gradle.properties`, to keep them out of git):
    ```
    emitrack.admobAppId=ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY
@@ -48,8 +48,8 @@ Build the bundle with `./gradlew bundleRelease` → `app/build/outputs/bundle/re
 ## 4. Play Console
 
 - **In-app product**: Monetize → Products → In-app products → create `emitrack_pro`, set a price, and activate it.
-- **Privacy policy**: host [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md) (with the placeholders filled in) at the URL in `SettingsScreen.kt` → `PRIVACY_POLICY_URL`, or change that constant.
-- **Account deletion**: Play requires a web link as well as the in-app option. Use a page or form on your site that tells people to email support.
+- **Privacy policy**: `https://siddhantmallah.github.io/Emi-Tracker/`, served by GitHub Pages from the `gh-pages` branch of this repo (the URL in `SettingsScreen.kt` → `PRIVACY_POLICY_URL`). When [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md) changes, update `index.html` on `gh-pages` too.
+- **Account deletion**: Play requires a web link as well as the in-app option: `https://siddhantmallah.github.io/Emi-Tracker/delete-account.html`.
 - **Permissions declaration (SMS)**: READ_SMS / RECEIVE_SMS need the declaration form.
   - Core functionality: *SMS-based money management*. The app reads bank and lender SMS to track EMIs, loan dues and spending.
   - Attach a short video of the disclosure dialog → permission prompt → EMIs being ticked.
