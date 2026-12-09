@@ -60,20 +60,10 @@ fun glassHazeStyle(): HazeBlurStyle {
     }
 }
 
-/** Soft colour blobs behind every screen, so the translucent cards read as glass. */
+/** The plain bone (or near-black) ground behind every screen. */
 @Composable
 fun GlassBackdrop(modifier: Modifier = Modifier) {
-    val glass = LocalGlass.current
-    val background = MaterialTheme.colorScheme.background
-    Canvas(modifier.fillMaxSize()) {
-        drawRect(background)
-        val spots = listOf(Offset(0.1f, 0.06f) to 0.85f, Offset(0.95f, 0.42f) to 0.75f, Offset(0.15f, 0.9f) to 0.8f)
-        spots.zip(glass.blobs).forEach { (spot, color) ->
-            val center = Offset(size.width * spot.first.x, size.height * spot.first.y)
-            val radius = size.width * spot.second
-            drawCircle(Brush.radialGradient(listOf(color, Color.Transparent), center, radius), radius, center)
-        }
-    }
+    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
 }
 
 /**
@@ -93,7 +83,14 @@ fun LoanlyScaffold(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = {
+                    Text(
+                        title,
+                        style = if (onBack == null) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = onBack) {
@@ -128,8 +125,8 @@ fun listPadding(inner: PaddingValues, bottomExtra: Dp = 24.dp) = PaddingValues(
 )
 
 /**
- * Glass card: translucent surface with a light edge. A [containerColor] tints it (used for
- * highlight cards) while keeping some of the backdrop visible.
+ * A bento card: an opaque, softly rounded tile. A [containerColor] fills it (used for
+ * highlight cards); clickable cards spring when pressed.
  */
 @Composable
 fun AppCard(
@@ -138,21 +135,10 @@ fun AppCard(
     containerColor: Color = Color.Unspecified,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val glass = LocalGlass.current
-    val shape = RoundedCornerShape(22.dp)
-    val fill = if (containerColor.isSpecified) containerColor.copy(alpha = if (glass.isDark) 0.7f else 0.85f) else glass.card
-    // A translucent fill matches no theme colour, so the text colour has to be given explicitly.
+    val fill = if (containerColor.isSpecified) containerColor else MaterialTheme.colorScheme.surfaceContainerLow
     val text = if (containerColor.isSpecified) contentColorFor(containerColor) else MaterialTheme.colorScheme.onSurface
-    val colors = CardDefaults.cardColors(containerColor = fill, contentColor = text)
-    val border = BorderStroke(1.dp, glass.edge)
-    val elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    val inner: @Composable ColumnScope.() -> Unit = {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
-    }
-    if (onClick != null) {
-        Card(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, colors = colors, border = border, elevation = elevation, content = inner)
-    } else {
-        Card(modifier = modifier.fillMaxWidth(), shape = shape, colors = colors, border = border, elevation = elevation, content = inner)
+    BentoTile(modifier = modifier.fillMaxWidth(), color = fill, contentColor = text, onClick = onClick) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }
 
@@ -223,10 +209,10 @@ fun Pill(text: String, color: Color, modifier: Modifier = Modifier) {
 @Composable
 fun IconBadge(icon: ImageVector, tint: Color, size: Dp = 40.dp) {
     Box(
-        Modifier.size(size).clip(CircleShape).background(tint.copy(alpha = 0.14f)),
+        Modifier.size(size).clip(RoundedCornerShape(size * 0.34f)).background(tint.copy(alpha = 0.18f)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.55f))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.52f))
     }
 }
 

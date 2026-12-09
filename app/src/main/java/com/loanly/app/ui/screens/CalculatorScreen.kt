@@ -41,7 +41,7 @@ fun CalculatorScreen(onBack: () -> Unit) {
 
     LoanlyScaffold(title = "EMI calculator", onBack = onBack) { padding ->
         FormColumn(padding) {
-            NumberInput(amount, { amount = it }, "Loan amount", prefix = "₹ ", supporting = p?.let(Fmt::compact))
+            NumberInput(amount, { amount = it }, "Loan amount", prefix = Fmt.symbol + " ", supporting = p?.let(Fmt::compact))
             OfferInputs("Offer A", rateA, { rateA = it }, yearsA, { yearsA = it }, feeA, { feeA = it })
             if (a != null) Result("Offer A", a, p!!)
             SwitchRow("Compare with another offer", "e.g. a balance transfer or a different bank", compare) { compare = it }

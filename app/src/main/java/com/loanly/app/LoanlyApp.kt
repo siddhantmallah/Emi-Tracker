@@ -10,7 +10,11 @@ import com.loanly.app.data.LoanlyDatabase
 import com.loanly.app.data.LoanlyRepository
 import com.loanly.app.data.SettingsStore
 import com.loanly.app.reminders.Reminders
+import com.loanly.app.metrics.Metrics
 import com.loanly.app.scan.MessageScanner
+import com.loanly.app.util.Fmt
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,6 +26,13 @@ class LoanlyApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        Metrics.init(this)
+        container.appScope.launch {
+            container.settings.settings.distinctUntilChanged().collect {
+                Fmt.region = it.region
+                Metrics.apply(it)
+            }
+        }
         Reminders.createChannel(this)
         Reminders.schedule(this)
         container.billing.start()

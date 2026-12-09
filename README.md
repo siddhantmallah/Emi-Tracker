@@ -4,6 +4,14 @@ An Android app that tracks your loans, EMIs and recurring expenses, shows where 
 
 Built with Kotlin, Jetpack Compose (Material 3), Room, WorkManager, Firebase, AdMob and Play Billing. Without an account, all data stays on the device.
 
+## What's new in 1.2
+
+- **New look: Kinetic Bento.** Bone and ink tiles with a lime accent, a floating tab bar whose selected tab stretches open, spring presses and haptics, count-up numbers, animated bars and a turning health-score badge. Dark mode included.
+- **New Home**: free cash with a money-flow chart, health score, debt-free date with progress, the top insight, and "Up next" with one-tap EMI ticks.
+- **Regions**: India (₹, lakh/crore), UK (£), US ($) and EU (€), picked from the phone's country and changeable from Home or Settings.
+- **Faster sign-in**: Google's one-tap sheet first, with email and phone a tap away. New users can restore a backup straight from the welcome screen.
+- **Metrics**: Firebase Analytics, Crashlytics and Performance Monitoring. They're off until settings are read, opt-in in the EU and UK, and never record amounts, lenders or message text.
+
 ## What's new in 1.1
 
 - **Accounts and cloud backup** (Firebase): sign in with Google, email + password or phone OTP. Loans, EMI ticks, expenses and income sync to your account and restore on another phone; SMS and email text never leave the device. In-app account deletion.

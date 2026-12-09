@@ -160,6 +160,8 @@ enum class MessageKind(val label: String, val loanRelated: Boolean = true) {
     CARD_BILL("Bill due", loanRelated = false),
     LOAN_OFFER("Loan offer"),
     SPEND("Spend", loanRelated = false),
+    /** Money in, or between own accounts: kept only for the balance it shows. */
+    BALANCE("Balance update", loanRelated = false),
 }
 
 enum class ReviewState {

@@ -2,6 +2,7 @@ package com.loanly.app.scan
 
 import com.loanly.app.data.ExpenseCategory
 import com.loanly.app.data.MessageKind
+import com.loanly.app.domain.BounceGuard
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
@@ -74,8 +75,8 @@ object MessageParser {
     private val TOTAL_DUE = rx("""total (?:amount |amt\.? )?due|\btotal of\b|amount due|amt due""")
 
     private val PAST_STRONG = rx(
-        """(?:has been|have been|was|is|successfully) (?:debited|deducted|paid|received|collected|processed|realised|realized)|""" +
-            """(?<!will be )(?<!to be )debited (?:from|to|on|by|for|via|towards|with)|received (?:towards|against|for)|""" +
+        """(?:has been|have been|was|is|successfully) (?:auto-?)?(?:debited|deducted|paid|received|collected|processed|realised|realized)|""" +
+            """(?<!will be )(?<!to be )(?<!auto-)(?<!auto)debited (?:from|to|on|by|for|via|towards|with)|received (?:towards|against|for)|""" +
             """(?:have|has) received (?:your|the|an?)|received your (?:emi|payment|instal)|""" +
             """credited to (?:your )?loan|paid (?:towards|for|successfully)|payment (?:of .{0,30})?(?:received|successful)|thank you for (?:the |your )?payment""",
     )
@@ -101,7 +102,7 @@ object MessageParser {
     private val SELF_TRANSFER = rx("""\bto self\b|own account|self transfer""")
     private val BALANCE_PREFIX = rx("""(?:bal|balance|limit|avl|available|o/s|outstanding)[^\d]{0,14}$""")
     /**
-     * Last digits of the *loan* account ("Loan A/c XX5678", "loan no ending with 39556"). Savings
+     * Last digits of the *loan* account ("Loan A/c XX5678", "loan no ending with 48213"). Savings
      * and card numbers are ignored: they would make every loan paid from that account look alike.
      */
     private val LOAN_TAIL = rx(
@@ -163,6 +164,10 @@ object MessageParser {
                     category = Merchants.categorize(merchant, text),
                     autoDebit = autoDebit,
                 )
+            }
+            // Salary in, a transfer between own accounts: no spend, but the balance keeps the bounce guard current.
+            !loanish && !card -> BounceGuard.readBalance(sender, text)?.let { b ->
+                ParsedMessage(MessageKind.BALANCE, b.balance, lender, balance = b.balance)
             }
             else -> null
         }

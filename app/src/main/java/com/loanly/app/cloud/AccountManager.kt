@@ -8,6 +8,7 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
@@ -75,15 +76,33 @@ class AccountManager(private val context: Context, scope: CoroutineScope) {
 
     suspend fun signInWithGoogle(activity: Activity): Result<Unit> = attempt {
         val clientId = webClientId() ?: error("Google sign-in isn't set up for this build")
-        val request = GetCredentialRequest.Builder()
+        val manager = CredentialManager.create(activity)
+        // One tap: a bottom sheet with the phone's Google accounts (auto-selects a returning user).
+        val oneTap = GetCredentialRequest.Builder()
+            .addCredentialOption(
+                GetGoogleIdOption.Builder()
+                    .setServerClientId(clientId)
+                    .setFilterByAuthorizedAccounts(false)
+                    .setAutoSelectEnabled(true)
+                    .build(),
+            )
+            .build()
+        // Fallback: Google's full account picker, which can also add an account.
+        val picker = GetCredentialRequest.Builder()
             .addCredentialOption(GetSignInWithGoogleOption.Builder(clientId).build())
             .build()
         val credential = try {
-            CredentialManager.create(activity).getCredential(activity, request).credential
+            manager.getCredential(activity, oneTap).credential
         } catch (e: GetCredentialCancellationException) {
             throw CancelledException()
         } catch (e: NoCredentialException) {
-            error("Add a Google account to this phone first, or sign in with email or phone")
+            try {
+                manager.getCredential(activity, picker).credential
+            } catch (e: GetCredentialCancellationException) {
+                throw CancelledException()
+            } catch (e: NoCredentialException) {
+                error("Add a Google account to this phone first, or sign in with email or phone")
+            }
         }
         check(credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
             "Google didn't return an account"

@@ -83,7 +83,7 @@ fun LoanEditScreen(existingStatus: LoanStatus?, onSave: (Loan, Double?) -> Unit,
             TextInput(name, { name = it }, "Loan name", supporting = "e.g. Home loan, Car loan", error = err("name"))
             DropdownInput("Loan type", LoanType.entries, type, { it.label }, { type = it }, optionIcon = { it.icon })
             TextInput(lender, { lender = it }, "Bank / lender (optional)")
-            NumberInput(principal, { principal = it }, "Loan amount (principal)", prefix = "₹ ", error = err("principal"))
+            NumberInput(principal, { principal = it }, "Loan amount (principal)", prefix = Fmt.symbol + " ", error = err("principal"))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 NumberInput(rate, { rate = it }, "Interest rate", Modifier.weight(1f), suffix = "% p.a.", error = err("rate"))
                 NumberInput(
@@ -94,7 +94,7 @@ fun LoanEditScreen(existingStatus: LoanStatus?, onSave: (Loan, Double?) -> Unit,
             }
             NumberInput(
                 emi, { emi = it }, "Monthly EMI",
-                prefix = "₹ ",
+                prefix = Fmt.symbol + " ",
                 error = err("emi"),
                 supporting = calculatedEmi?.let { "Calculated EMI: ${Fmt.money(it)}. Leave blank to use it." },
             )
@@ -104,7 +104,7 @@ fun LoanEditScreen(existingStatus: LoanStatus?, onSave: (Loan, Double?) -> Unit,
             }
             NumberInput(
                 outstanding, { outstanding = it }, if (existing == null) "Current outstanding (optional)" else "Correct the outstanding (optional)",
-                prefix = "₹ ",
+                prefix = Fmt.symbol + " ",
                 error = err("outstanding"),
                 supporting = if (existingStatus == null) {
                     "Enter if you've prepaid or know the exact balance from your statement"

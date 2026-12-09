@@ -136,14 +136,14 @@ class MessageMatcherTest {
     @Test
     fun plainBankDebitOfTheExactEmiTicksIt() {
         // No "EMI" or "loan" anywhere: only the amount and the date link it.
-        val d = refined("JM-HSBCIN-S", "HSBC: Dear Customer, your HSBC A/c 003-406***-006 has been debited with INR 12,455.00- on 05NOV as per your request . Your avl Bal is 3,236.05 .", LocalDate.of(2026, 11, 5))
+        val d = refined("JM-HSBCIN-S", "HSBC: Dear Customer, your HSBC A/c 117-302***-821 has been debited with INR 12,455.00- on 05NOV as per your request . Your avl Bal is 3,236.05 .", LocalDate.of(2026, 11, 5))
         assertEquals(ReviewState.APPLIED, d.state)
         assertEquals(23, (d.action as LoanAction.Tick).instalment)
     }
 
     @Test
     fun upiToTheLenderTicksIt() {
-        val d = refined("AX-FEDBNK-S", "Debited Rs 12455.00 from a/c X5512 on 07Nov26 11:04 via UPI to HDFC Bank Car Loan. Ref 666628795590.Bal Rs 5412.62.", LocalDate.of(2026, 11, 7))
+        val d = refined("AX-FEDBNK-S", "Debited Rs 12455.00 from a/c X7730 on 07Nov26 11:04 via UPI to HDFC Bank Car Loan. Ref 600000000001.Bal Rs 5412.62.", LocalDate.of(2026, 11, 7))
         assertEquals(ReviewState.APPLIED, d.state)
         assertEquals(car.id, d.loanId)
     }
@@ -153,7 +153,7 @@ class MessageMatcherTest {
         // EMI 22 (05 Oct) bounced and was unticked; a payment on 27 Oct pays it, not November's.
         val ticks = car.assumedPayments(today).filter { it.instalment != 22 && it.instalment != 23 }
         val loans = listOf(car, home).map { it.status(today, if (it.id == car.id) ticks else it.assumedPayments(today)) }
-        val body = "Debited Rs 12455.00 from a/c X5512 on 27Oct26 via UPI to HDFC Bank Car Loan. Ref 666628795590."
+        val body = "Debited Rs 12455.00 from a/c X7730 on 27Oct26 via UPI to HDFC Bank Car Loan. Ref 600000000001."
         val date = LocalDate.of(2026, 10, 27)
         val p = MessageMatcher.refine(MessageParser.parse("AX-FEDBNK-S", body, date)!!, date, loans)
         assertEquals(22, (MessageMatcher.decide(p, body, date, today, loans).action as LoanAction.Tick).instalment)
@@ -161,7 +161,7 @@ class MessageMatcherTest {
 
     @Test
     fun emiSizedTransferToAPersonOnlyAsks() {
-        val d = refined("AD-HSBCIN-S", "INR 12455.00 is paid from HSBC account XXXXXX5006 to RAHUL KUMAR SHARMA on 04-Nov-26 with ref 664328795984.", LocalDate.of(2026, 11, 4))
+        val d = refined("AD-HSBCIN-S", "INR 12455.00 is paid from HSBC account XXXXXX4821 to RAHUL KUMAR SHARMA on 04-Nov-26 with ref 600000000002.", LocalDate.of(2026, 11, 4))
         assertEquals(ReviewState.NEW, d.state)
         assertEquals(car.id, d.loanId)
         assertNull(d.action)

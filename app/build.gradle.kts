@@ -10,7 +10,11 @@ plugins {
 // Firebase is configured by app/google-services.json (download it from the Firebase console).
 // Without it the app still builds; accounts and cloud sync show as unavailable.
 val hasFirebaseConfig = file("google-services.json").exists()
-if (hasFirebaseConfig) apply(plugin = libs.plugins.google.services.get().pluginId)
+if (hasFirebaseConfig) {
+    apply(plugin = libs.plugins.google.services.get().pluginId)
+    // Uploads R8 mapping files so release crash reports show real class and method names.
+    apply(plugin = libs.plugins.firebase.crashlytics.get().pluginId)
+}
 
 // Release signing and live AdMob IDs come from keystore.properties / gradle.properties,
 // which are kept out of version control. See docs/PLAY_STORE.md.
@@ -31,8 +35,8 @@ android {
         applicationId = "com.siddhantmallah.emitrack"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
         buildConfigField("boolean", "FIREBASE_CONFIGURED", hasFirebaseConfig.toString())
         buildConfigField("String", "PRO_PRODUCT_ID", "\"emitrack_pro\"")
     }
@@ -116,6 +120,9 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
+    implementation(libs.firebase.analytics)
+    implementation(libs.firebase.crashlytics)
+    implementation(libs.firebase.perf)
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services)

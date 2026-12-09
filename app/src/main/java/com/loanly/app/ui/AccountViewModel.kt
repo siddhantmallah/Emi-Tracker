@@ -97,6 +97,12 @@ class AccountViewModel(private val c: AppContainer) : ViewModel() {
     fun setDynamicColor(on: Boolean) = viewModelScope.launch { c.settings.setDynamicColor(on) }
     fun setAppLock(on: Boolean) = viewModelScope.launch { c.settings.setAppLock(on) }
     fun setAutoSync(on: Boolean) = viewModelScope.launch { c.settings.setAutoSync(on) }
+    fun setLoanAccount(loanId: Long, accountKey: String?) = viewModelScope.launch { c.settings.setLoanAccount(loanId, accountKey) }
+    fun setRegion(region: com.loanly.app.data.Region) = viewModelScope.launch {
+        c.settings.setRegion(region)
+        com.loanly.app.metrics.Metrics.event(com.loanly.app.metrics.Metrics.REGION_CHANGED) { putString("region", region.flagCode) }
+    }
+    fun setAnalyticsConsent(on: Boolean) = viewModelScope.launch { c.settings.setAnalyticsConsent(on) }
 
     private fun auth(block: suspend () -> Result<Unit>) = viewModelScope.launch {
         _signIn.update { it.copy(busy = true, error = null, info = null) }
@@ -106,6 +112,7 @@ class AccountViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     private fun onSignedIn() {
+        com.loanly.app.metrics.Metrics.event(com.loanly.app.metrics.Metrics.SIGN_IN)
         _signIn.update { SignInUiState(info = "Signed in") }
         withUser { c.sync.onSignedIn(it) }
     }

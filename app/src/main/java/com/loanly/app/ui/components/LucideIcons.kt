@@ -10,8 +10,36 @@ import com.composables.icons.lucide.R as L
  * drawables; these getters load them as [ImageVector]s so they work with [androidx.compose.material3.Icon].
  */
 object Lucide {
+    /** Lucide's 2px line, thickened so icons read as chunky, friendly glyphs. */
+    private const val STROKE = 2.35f
+    private val bold = HashMap<Int, ImageVector>()
+
     @Composable
-    private fun v(id: Int): ImageVector = ImageVector.vectorResource(id)
+    private fun v(id: Int): ImageVector {
+        val base = ImageVector.vectorResource(id)
+        return bold.getOrPut(id) { base.withStroke(STROKE) }
+    }
+
+    // Context and intelligence
+    val Brain @Composable get() = v(L.drawable.lucide_ic_brain_circuit)
+    val Bell @Composable get() = v(L.drawable.lucide_ic_bell_ring)
+    val TrendingUp @Composable get() = v(L.drawable.lucide_ic_trending_up)
+    val TrendingDown @Composable get() = v(L.drawable.lucide_ic_trending_down)
+    val Droplet @Composable get() = v(L.drawable.lucide_ic_droplet)
+    val Hourglass @Composable get() = v(L.drawable.lucide_ic_hourglass)
+    val Gauge @Composable get() = v(L.drawable.lucide_ic_gauge)
+    val Flame @Composable get() = v(L.drawable.lucide_ic_flame)
+    val Layers @Composable get() = v(L.drawable.lucide_ic_layers)
+    val CalendarDays @Composable get() = v(L.drawable.lucide_ic_calendar_days)
+    val CalendarCheck @Composable get() = v(L.drawable.lucide_ic_calendar_check)
+    val Repeat @Composable get() = v(L.drawable.lucide_ic_repeat)
+    val ChartPie @Composable get() = v(L.drawable.lucide_ic_chart_pie)
+    val Wand @Composable get() = v(L.drawable.lucide_ic_wand_sparkles)
+    val Clock @Composable get() = v(L.drawable.lucide_ic_clock)
+    val ArrowUpRight @Composable get() = v(L.drawable.lucide_ic_arrow_up_right)
+    val ArrowDownRight @Composable get() = v(L.drawable.lucide_ic_arrow_down_right)
+    val Sort @Composable get() = v(L.drawable.lucide_ic_arrow_down_wide_narrow)
+    val Scale @Composable get() = v(L.drawable.lucide_ic_scale)
 
     // Navigation and actions
     val House @Composable get() = v(L.drawable.lucide_ic_house)
@@ -28,6 +56,11 @@ object Lucide {
     val Trash @Composable get() = v(L.drawable.lucide_ic_trash_2)
     val X @Composable get() = v(L.drawable.lucide_ic_x)
     val Undo @Composable get() = v(L.drawable.lucide_ic_undo_2)
+    val Check @Composable get() = v(L.drawable.lucide_ic_check)
+    val ArrowRight @Composable get() = v(L.drawable.lucide_ic_arrow_right)
+    val Sparkles @Composable get() = v(L.drawable.lucide_ic_sparkles)
+    val Globe @Composable get() = v(L.drawable.lucide_ic_globe)
+    val ChartColumn @Composable get() = v(L.drawable.lucide_ic_chart_column)
     val RefreshCw @Composable get() = v(L.drawable.lucide_ic_refresh_cw)
     val Calendar @Composable get() = v(L.drawable.lucide_ic_calendar)
     val CalendarClock @Composable get() = v(L.drawable.lucide_ic_calendar_clock)
@@ -109,4 +142,45 @@ object Lucide {
     val Briefcase @Composable get() = v(L.drawable.lucide_ic_briefcase)
     val Store @Composable get() = v(L.drawable.lucide_ic_store)
     val Laptop @Composable get() = v(L.drawable.lucide_ic_laptop)
+}
+
+/** A copy of this vector with every stroked path drawn at [width] (in viewport units). */
+fun ImageVector.withStroke(width: Float): ImageVector {
+    val b = ImageVector.Builder(
+        name = name + "_w$width",
+        defaultWidth = defaultWidth,
+        defaultHeight = defaultHeight,
+        viewportWidth = viewportWidth,
+        viewportHeight = viewportHeight,
+        tintColor = tintColor,
+        tintBlendMode = tintBlendMode,
+        autoMirror = autoMirror,
+    )
+    fun add(node: androidx.compose.ui.graphics.vector.VectorNode) {
+        when (node) {
+            is androidx.compose.ui.graphics.vector.VectorGroup -> {
+                b.addGroup(node.name, node.rotation, node.pivotX, node.pivotY, node.scaleX, node.scaleY, node.translationX, node.translationY, node.clipPathData)
+                node.forEach { add(it) }
+                b.clearGroup()
+            }
+            is androidx.compose.ui.graphics.vector.VectorPath -> b.addPath(
+                pathData = node.pathData,
+                pathFillType = node.pathFillType,
+                name = node.name,
+                fill = node.fill,
+                fillAlpha = node.fillAlpha,
+                stroke = node.stroke,
+                strokeAlpha = node.strokeAlpha,
+                strokeLineWidth = if (node.stroke != null && node.strokeLineWidth > 0f) width else node.strokeLineWidth,
+                strokeLineCap = node.strokeLineCap,
+                strokeLineJoin = node.strokeLineJoin,
+                strokeLineMiter = node.strokeLineMiter,
+                trimPathStart = node.trimPathStart,
+                trimPathEnd = node.trimPathEnd,
+                trimPathOffset = node.trimPathOffset,
+            )
+        }
+    }
+    root.forEach { add(it) }
+    return b.build()
 }

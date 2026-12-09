@@ -20,7 +20,11 @@ import androidx.work.WorkerParameters
 import com.loanly.app.LoanlyApp
 import com.loanly.app.MainActivity
 import com.loanly.app.R
+import com.loanly.app.domain.AccountPlan
+import com.loanly.app.domain.BounceGuard
 import com.loanly.app.domain.DueItem
+import com.loanly.app.ui.screens.GuardText
+import kotlinx.coroutines.flow.first
 import com.loanly.app.util.Fmt
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
@@ -36,6 +40,12 @@ class DueReminderWorker(context: Context, params: WorkerParameters) : CoroutineW
         val repo = container.repository
         val dues = repo.summary(LocalDate.now()).upcomingDues(withinDays = 2)
         if (dues.isNotEmpty()) Reminders.notifyDues(applicationContext, dues)
+        // Three days out, warn if an account can't cover the auto-debits about to hit it.
+        val today = LocalDate.now()
+        val chosen = container.settings.settings.first().loanAccounts
+        BounceGuard.report(repo.summary(today), repo.messages.first(), today, chosen).urgent(3)?.let {
+            Reminders.notifyBounce(applicationContext, it, today)
+        }
         return Result.success()
     }
 }
@@ -44,12 +54,44 @@ object Reminders {
     private const val CHANNEL_ID = "payment_reminders"
     private const val WORK_NAME = "due-reminders"
     private const val NOTIFICATION_ID = 1001
+    private const val GUARD_CHANNEL_ID = "bounce_guard"
+    private const val GUARD_NOTIFICATION_ID = 1002
 
     fun createChannel(context: Context) {
         val channel = NotificationChannel(CHANNEL_ID, "Payment reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "EMIs and bills due in the next two days"
         }
-        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        val guard = NotificationChannel(GUARD_CHANNEL_ID, "Bounce warnings", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "When an account won't cover an EMI about to be auto-debited"
+        }
+        context.getSystemService(NotificationManager::class.java).apply {
+            createNotificationChannel(channel)
+            createNotificationChannel(guard)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun notifyBounce(context: Context, plan: AccountPlan, today: LocalDate) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val body = GuardText.body(plan, today)
+        val intent = PendingIntent.getActivity(
+            context,
+            1,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val notification = NotificationCompat.Builder(context, GUARD_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_loanly)
+            .setContentTitle(GuardText.title(plan, today))
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(intent)
+            .setAutoCancel(true)
+            .build()
+        NotificationManagerCompat.from(context).notify(GUARD_NOTIFICATION_ID, notification)
     }
 
     fun schedule(context: Context) {

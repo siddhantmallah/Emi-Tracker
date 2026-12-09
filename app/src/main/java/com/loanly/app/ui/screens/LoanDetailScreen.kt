@@ -42,6 +42,9 @@ fun LoanDetailScreen(
     onMarkOverduePaid: () -> Unit,
     onAddPayment: (LoanPayment) -> Unit,
     onDeletePayment: (LoanPayment) -> Unit,
+    guard: com.loanly.app.domain.BounceGuardReport? = null,
+    onChooseAccount: (Long, String?) -> Unit = { _, _ -> },
+    onOpenGuard: () -> Unit = {},
 ) {
     val status = summary?.loans?.firstOrNull { it.loan.id == loanId }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -64,6 +67,7 @@ fun LoanDetailScreen(
             }
             else -> LazyColumn(contentPadding = listPadding(padding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { LoanHeader(status) }
+                if (guard != null && status.isActive) item { PaysFromTile(guard, status.loan.id, onChooseAccount) }
                 item { EmiTracker(status, summary.today, onTick, onMarkOverduePaid) }
                 item { LoanFacts(status) }
                 item { ExtraPayments(status, onAdd = { addingPayment = true }, onDelete = onDeletePayment) }
@@ -305,7 +309,7 @@ private fun AddPaymentDialog(s: LoanStatus, onDismiss: () -> Unit, onSave: (Loan
         title = { Text("Log a prepayment") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                NumberInput(amountText, { amountText = it }, "Amount paid", prefix = "₹ ", error = error)
+                NumberInput(amountText, { amountText = it }, "Amount paid", prefix = Fmt.symbol + " ", error = error)
                 DateInput("Paid on", date, { date = it })
                 TextInput(note, { note = it }, "Note (optional)")
             }
@@ -380,8 +384,8 @@ private fun PrepaymentSimulator(s: LoanStatus) {
 
     AppCard {
         CardTitle("Prepayment simulator", "Try your own combination")
-        NumberInput(lumpText, { lumpText = it }, "One-time prepayment now", prefix = "₹ ")
-        NumberInput(extraText, { extraText = it }, "Extra every month", prefix = "₹ ")
+        NumberInput(lumpText, { lumpText = it }, "One-time prepayment now", prefix = Fmt.symbol + " ")
+        NumberInput(extraText, { extraText = it }, "Extra every month", prefix = Fmt.symbol + " ")
         Text("Increase EMI every year: ${stepUp.roundToInt()}%", style = MaterialTheme.typography.bodyMedium)
         Slider(value = stepUp, onValueChange = { stepUp = it.roundToInt().toFloat() }, valueRange = 0f..20f, steps = 19)
         SwitchRow("Pay 1 extra EMI every year", "e.g. from your annual bonus", extraEmiYearly) { extraEmiYearly = it }

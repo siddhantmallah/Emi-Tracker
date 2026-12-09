@@ -1,14 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Loanly mark: a bold "L" with an upward arrow (debt going down, freedom going up). -->
+<!-- EMI Track mark: a lime ring (the loan running its course) with a drop pulling away
+     from its end (the last EMI). Matches BrandMark in ui/components/Brand.kt. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M36,34 L46,34 L46,66 L70,66 L70,76 L36,76 Z" />
+        android:strokeColor="#C6F432"
+        android:strokeWidth="11"
+        android:strokeLineCap="round"
+        android:pathData="M57.647,33.319 A21,21 0 1,1 33.319,57.647" />
     <path
-        android:fillColor="#FFD58A"
-        android:pathData="M56,32 L74,32 L74,50 L68.5,44.5 L58.5,54.5 L52.5,48.5 L62.5,38.5 Z" />
+        android:fillColor="#C6F432"
+        android:pathData="M32.151,39.151 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0 Z" />
 </vector>

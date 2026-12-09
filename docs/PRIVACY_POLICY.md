@@ -18,6 +18,12 @@ If you create an account (Google, email and password, or phone number), we use *
 
 You can delete your account and its cloud data at any time in **Settings → Delete account**, or by following the steps at https://siddhantmallah.github.io/Emi-Tracker/delete-account.html. We delete it within 30 days.
 
+## Usage and crash reports
+
+To find bugs and see which features are used, the app can send anonymous usage events (for example "a loan was saved" or "the Plan screen was opened"), crash reports and performance timings to **Google Firebase Analytics, Crashlytics and Performance Monitoring**. These include your device model, Android version, app version, a random installation ID, your chosen region and theme. They never include amounts, lender or loan names, message text, your email or your phone number.
+
+In the EU and UK this is off until you agree to it. Elsewhere it's on by default. You can turn it off any time in **Settings → Usage & crash reports**.
+
 ## Advertising
 
 The free version shows ads from **Google AdMob**. AdMob may use your device's advertising ID and collect usage data to show and measure ads, as described in Google's policy: https://policies.google.com/technologies/ads. Where required by law (for example in the EEA and UK), the app asks for your consent first, and you can change it in **Settings → Ad privacy choices**. EMI Track Pro removes all ads.

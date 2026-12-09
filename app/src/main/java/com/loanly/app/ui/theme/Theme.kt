@@ -2,8 +2,11 @@ package com.loanly.app.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -14,84 +17,116 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.loanly.app.data.ThemeMode
 
 /** Status colours that read well on both light and dark surfaces. */
 object Semantic {
-    val Good = Color(0xFF16A34A)
-    val Warn = Color(0xFFD97706)
+    val Good = Color(0xFF15803D)
+    val Warn = Color(0xFFC2410C)
     val Bad = Color(0xFFDC2626)
-    val Info = Color(0xFF2563EB)
+    val Info = Color(0xFF4F46E5)
 }
 
-/** Money-flow colours used by the donut and legends. */
+/** Money-flow colours used by charts and legends. */
 object FlowColors {
-    val Emi = Color(0xFFE11D48)
-    val Needs = Color(0xFF4F46E5)
-    val Wants = Color(0xFFF59E0B)
-    val Savings = Color(0xFF0EA5E9)
-    val Free = Color(0xFF16A34A)
+    val Emi = Color(0xFFFF7A59)
+    val Needs = Color(0xFF7C6CF2)
+    val Wants = Color(0xFFF5B83D)
+    val Savings = Color(0xFF38BDF8)
+    val Free = Color(0xFF9BCB12)
+}
+
+/** The Kinetic Bento palette: ink and bone with a lime signal, lavender and coral accents. */
+object Bento {
+    val Ink = Color(0xFF12130F)
+    val Bone = Color(0xFFF2F1EC)
+    val Sand = Color(0xFFE3E1D8)
+    val Lime = Color(0xFFC6F432)
+    val LimeDeep = Color(0xFFB2DE22)
+    val Lavender = Color(0xFFD9D2FF)
+    val Coral = Color(0xFFFF7A59)
+    val CoralDeep = Color(0xFFF2643F)
+    val Amber = Color(0xFFF5B83D)
+    val AmberDeep = Color(0xFFE8A522)
+    val Muted = Color(0xFF5B5C55)
+}
+
+/** Soft fills for category, loan and income icons. Ink glyphs sit on all of them. */
+object Pastel {
+    val Lime = Color(0xFFD7F86E)
+    val Lavender = Color(0xFFD9D2FF)
+    val Peach = Color(0xFFFFCBB8)
+    val Sky = Color(0xFFBFE3FF)
+    val Butter = Color(0xFFFFE58F)
+    val Mint = Color(0xFFBEF0D3)
+    val Rose = Color(0xFFFFC8E1)
+    val Sand = Color(0xFFE3E1D8)
 }
 
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF0E7C66),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFB8F0DF),
-    onPrimaryContainer = Color(0xFF00201A),
-    secondary = Color(0xFF3F51B5),
+    primary = Bento.Ink,
+    onPrimary = Bento.Lime,
+    primaryContainer = Bento.Lime,
+    onPrimaryContainer = Bento.Ink,
+    secondary = Color(0xFF4F46B8),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFDDE1FF),
-    onSecondaryContainer = Color(0xFF001257),
-    tertiary = Color(0xFFB45309),
+    secondaryContainer = Bento.Lavender,
+    onSecondaryContainer = Color(0xFF1E1A4D),
+    tertiary = Color(0xFFB4401C),
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFFFDDB8),
-    onTertiaryContainer = Color(0xFF2C1600),
-    background = Color(0xFFF5F8F7),
-    onBackground = Color(0xFF171D1B),
-    surface = Color(0xFFF5F8F7),
-    onSurface = Color(0xFF171D1B),
-    surfaceVariant = Color(0xFFDBE5E0),
-    onSurfaceVariant = Color(0xFF4A5450),
+    tertiaryContainer = Color(0xFFFFD9CC),
+    onTertiaryContainer = Color(0xFF3A0E00),
+    background = Bento.Bone,
+    onBackground = Bento.Ink,
+    surface = Bento.Bone,
+    onSurface = Bento.Ink,
+    surfaceVariant = Bento.Sand,
+    onSurfaceVariant = Bento.Muted,
     surfaceContainerLowest = Color.White,
     surfaceContainerLow = Color.White,
-    surfaceContainer = Color(0xFFEDF2F0),
-    surfaceContainerHigh = Color(0xFFE6ECEA),
-    surfaceContainerHighest = Color(0xFFDFE6E3),
-    outline = Color(0xFF6F7975),
-    outlineVariant = Color(0xFFD3DCD8),
+    surfaceContainer = Color(0xFFEAE8E0),
+    surfaceContainerHigh = Bento.Sand,
+    surfaceContainerHighest = Color(0xFFD8D6CB),
+    outline = Color(0xFF8A8B80),
+    outlineVariant = Color(0xFFD3D1C6),
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF6DDBBE),
-    onPrimary = Color(0xFF00382D),
-    primaryContainer = Color(0xFF005142),
-    onPrimaryContainer = Color(0xFFB8F0DF),
-    secondary = Color(0xFFB9C3FF),
-    onSecondary = Color(0xFF08218A),
-    secondaryContainer = Color(0xFF2A3BA1),
-    onSecondaryContainer = Color(0xFFDDE1FF),
-    tertiary = Color(0xFFFFB86E),
-    onTertiary = Color(0xFF4A2800),
-    tertiaryContainer = Color(0xFF6A3B00),
-    onTertiaryContainer = Color(0xFFFFDDB8),
-    background = Color(0xFF0F1513),
-    onBackground = Color(0xFFDEE4E1),
-    surface = Color(0xFF0F1513),
-    onSurface = Color(0xFFDEE4E1),
-    surfaceVariant = Color(0xFF3F4945),
-    onSurfaceVariant = Color(0xFFBFC9C4),
-    surfaceContainerLowest = Color(0xFF0A0F0E),
-    surfaceContainerLow = Color(0xFF1A201E),
-    surfaceContainer = Color(0xFF1E2422),
-    surfaceContainerHigh = Color(0xFF282E2C),
-    surfaceContainerHighest = Color(0xFF333937),
-    outline = Color(0xFF89938F),
-    outlineVariant = Color(0xFF3F4945),
+    primary = Bento.Lime,
+    onPrimary = Bento.Ink,
+    primaryContainer = Color(0xFF3B4A0E),
+    onPrimaryContainer = Color(0xFFE4FF9E),
+    secondary = Color(0xFFC4BBFF),
+    onSecondary = Color(0xFF221C5C),
+    secondaryContainer = Color(0xFF35306A),
+    onSecondaryContainer = Color(0xFFE6E0FF),
+    tertiary = Color(0xFFFF9F80),
+    onTertiary = Color(0xFF4A1200),
+    tertiaryContainer = Color(0xFF6B2710),
+    onTertiaryContainer = Color(0xFFFFDBCF),
+    background = Color(0xFF0E0F0B),
+    onBackground = Color(0xFFEDEBE3),
+    surface = Color(0xFF0E0F0B),
+    onSurface = Color(0xFFEDEBE3),
+    surfaceVariant = Color(0xFF2A2B24),
+    onSurfaceVariant = Color(0xFFB4B3A8),
+    // Tiles sit above the ground in dark mode too, so even the lowest container is lighter than it.
+    surfaceContainerLowest = Color(0xFF1C1D17),
+    surfaceContainerLow = Color(0xFF1A1B16),
+    surfaceContainer = Color(0xFF1E1F19),
+    surfaceContainerHigh = Color(0xFF26271F),
+    surfaceContainerHighest = Color(0xFF31322A),
+    outline = Color(0xFF8E8D82),
+    outlineVariant = Color(0xFF3A3B33),
 )
 
 /**
- * Glass surfaces: translucent cards with a light edge, over a soft colour backdrop.
- * Values differ between light and dark so text keeps its contrast.
+ * Surface tokens. The bento look uses opaque tiles on a bone (or near-black) ground; the
+ * names stay from the earlier glass theme so every screen keeps working.
  */
 data class GlassTokens(
     val isDark: Boolean,
@@ -102,30 +137,68 @@ data class GlassTokens(
     val blobs: List<Color>,
     val hero: Brush,
     val onHero: Color,
+    /** The hero tile: ink in light mode, lime-on-black in dark mode. */
+    val heroColor: Color,
+    val heroAccent: Color,
+    val heroMuted: Color,
 )
 
 val LocalGlass = staticCompositionLocalOf { glassTokens(LightColors, isDark = false) }
 
-private fun glassTokens(c: ColorScheme, isDark: Boolean) = GlassTokens(
-    isDark = isDark,
-    card = c.surface.copy(alpha = if (isDark) 0.55f else 0.62f),
-    cardStrong = c.surface.copy(alpha = if (isDark) 0.75f else 0.82f),
-    edge = Brush.verticalGradient(
-        if (isDark) listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.04f))
-        else listOf(Color.White.copy(alpha = 0.9f), Color.White.copy(alpha = 0.35f)),
-    ),
-    bar = c.surface.copy(alpha = if (isDark) 0.6f else 0.7f),
-    blobs = listOf(c.primary, c.tertiary, c.secondary).map { it.copy(alpha = if (isDark) 0.28f else 0.32f) },
-    hero = Brush.linearGradient(
-        if (isDark) listOf(c.primaryContainer, c.tertiaryContainer) else listOf(c.primary, c.tertiary),
-    ),
-    onHero = if (isDark) c.onPrimaryContainer else c.onPrimary,
+private fun glassTokens(c: ColorScheme, isDark: Boolean): GlassTokens {
+    val heroColor = if (isDark) Color(0xFF1C1D17) else Bento.Ink
+    return GlassTokens(
+        isDark = isDark,
+        card = c.surfaceContainerLow,
+        cardStrong = c.surfaceContainerLowest,
+        edge = Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent)),
+        bar = c.background,
+        blobs = emptyList(),
+        hero = Brush.linearGradient(listOf(heroColor, heroColor)),
+        onHero = Bento.Bone,
+        heroColor = heroColor,
+        heroAccent = Bento.Lime,
+        heroMuted = Color(0xFFA9AA9F),
+    )
+}
+
+private val Tight = (-0.5).sp
+
+private val BentoType = Typography().let { t ->
+    Typography(
+        displayLarge = t.displayLarge.copy(fontWeight = FontWeight.Black, letterSpacing = (-2).sp),
+        displayMedium = t.displayMedium.copy(fontWeight = FontWeight.Black, letterSpacing = (-1.5).sp),
+        displaySmall = t.displaySmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.2).sp),
+        headlineLarge = t.headlineLarge.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp),
+        headlineMedium = t.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp),
+        headlineSmall = t.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = Tight),
+        titleLarge = t.titleLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = Tight),
+        titleMedium = t.titleMedium.copy(fontWeight = FontWeight.Bold),
+        titleSmall = t.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+        bodyLarge = t.bodyLarge,
+        bodyMedium = t.bodyMedium,
+        bodySmall = t.bodySmall,
+        labelLarge = t.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+        labelMedium = t.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+        labelSmall = t.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+    )
+}
+
+/** The hero number style: huge, black weight, tight tracking. */
+val HeroNumber = TextStyle(fontSize = 44.sp, lineHeight = 48.sp, fontWeight = FontWeight.Black, letterSpacing = (-1.5).sp)
+
+private val BentoShapes = Shapes(
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(32.dp),
 )
 
 @Composable
 fun LoanlyTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val isDark = when (themeMode) {
@@ -141,6 +214,6 @@ fun LoanlyTheme(
         else -> LightColors
     }
     CompositionLocalProvider(LocalGlass provides glassTokens(colors, isDark)) {
-        MaterialTheme(colorScheme = colors, content = content)
+        MaterialTheme(colorScheme = colors, typography = BentoType, shapes = BentoShapes, content = content)
     }
 }

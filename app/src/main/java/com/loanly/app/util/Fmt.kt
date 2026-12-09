@@ -1,5 +1,7 @@
 package com.loanly.app.util
 
+import androidx.compose.runtime.mutableStateOf
+import com.loanly.app.data.Region
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -11,33 +13,63 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToLong
 
-/** Formatting helpers. Amounts use Indian grouping (₹1,23,456) and lakh/crore short forms. */
+/**
+ * Formatting helpers. Amounts follow the selected [region]: Indian grouping and lakh/crore
+ * short forms in India (₹1,23,456 · ₹12.5L), K/M elsewhere (£1,240 · $214.5K · €92.3K).
+ */
 object Fmt {
-    private val indiaLocale = Locale("en", "IN")
-    private val dateFormat = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH)
-    private val monthYearFormat = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)
-    private val dayMonthFormat = DateTimeFormatter.ofPattern("dd MMM", Locale.ENGLISH)
-    private val dateTimeFormat = DateTimeFormatter.ofPattern("dd MMM, h:mm a", Locale.ENGLISH)
+    // Snapshot state, so every screen that formats an amount redraws when the region changes.
+    private val regionState = mutableStateOf(Region.fromDevice())
 
-    fun money(value: Double): String {
-        val format = NumberFormat.getCurrencyInstance(indiaLocale).apply {
+    /** Set from settings at startup and whenever the user changes region. */
+    var region: Region
+        get() = regionState.value
+        set(value) {
+            if (value == regionState.value) return
+            moneyFormat = buildMoneyFormat(value)
+            regionState.value = value
+        }
+
+    @Volatile
+    private var moneyFormat: NumberFormat = buildMoneyFormat(Region.fromDevice())
+
+    private fun buildMoneyFormat(r: Region): NumberFormat =
+        NumberFormat.getCurrencyInstance(r.formatLocale()).apply {
+            currency = r.currency
             maximumFractionDigits = 0
             minimumFractionDigits = 0
         }
-        return format.format(value.roundToLong())
-    }
 
-    /** ₹45K, ₹12.5L, ₹1.2Cr */
+    private val dateFormat get() = DateTimeFormatter.ofPattern(if (region == Region.US) "MMM d, yyyy" else "dd MMM yyyy", Locale.ENGLISH)
+    private val monthYearFormat = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)
+    private val dayMonthFormat get() = DateTimeFormatter.ofPattern(if (region == Region.US) "MMM d" else "dd MMM", Locale.ENGLISH)
+    private val dateTimeFormat get() = DateTimeFormatter.ofPattern(if (region == Region.US) "MMM d, h:mm a" else "dd MMM, h:mm a", Locale.ENGLISH)
+
+    /** The currency symbol for input prefixes: ₹, £, $, €. */
+    val symbol: String get() = region.currency.getSymbol(region.formatLocale())
+
+    fun money(value: Double): String = (moneyFormat.clone() as NumberFormat).format(value.roundToLong())
+
+    /** ₹45K, ₹12.5L, ₹1.2Cr in India; £45K, $1.2M, €92.3K elsewhere. */
     fun compact(value: Double): String {
         val a = abs(value)
         val sign = if (value < 0) "-" else ""
-        val body = when {
-            a >= 1e7 -> trim(a / 1e7) + "Cr"
-            a >= 1e5 -> trim(a / 1e5) + "L"
-            a >= 1e3 -> trim(a / 1e3) + "K"
-            else -> a.roundToLong().toString()
+        val body = if (region == Region.INDIA) {
+            when {
+                a >= 1e7 -> trim(a / 1e7) + "Cr"
+                a >= 1e5 -> trim(a / 1e5) + "L"
+                a >= 1e3 -> trim(a / 1e3) + "K"
+                else -> a.roundToLong().toString()
+            }
+        } else {
+            when {
+                a >= 1e9 -> trim(a / 1e9) + "B"
+                a >= 1e6 -> trim(a / 1e6) + "M"
+                a >= 1e3 -> trim(a / 1e3) + "K"
+                else -> a.roundToLong().toString()
+            }
         }
-        return "$sign₹$body"
+        return "$sign$symbol$body"
     }
 
     private fun trim(x: Double): String =

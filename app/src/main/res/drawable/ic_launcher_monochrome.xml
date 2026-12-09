@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed-icon version of the mark: the system tints it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="11"
+        android:strokeLineCap="round"
+        android:pathData="M57.647,33.319 A21,21 0 1,1 33.319,57.647" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M32.151,39.151 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0 Z" />
+</vector>

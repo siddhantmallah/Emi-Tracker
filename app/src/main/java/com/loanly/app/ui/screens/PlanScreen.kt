@@ -2,12 +2,27 @@
 
 package com.loanly.app.ui.screens
 
-import com.loanly.app.ads.BannerAd
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -15,53 +30,167 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.loanly.app.ads.BannerAd
+import com.loanly.app.domain.ContextEngine
 import com.loanly.app.domain.FinanceSummary
+import com.loanly.app.domain.Insight
 import com.loanly.app.domain.InsightsEngine
+import com.loanly.app.domain.NudgeAction
 import com.loanly.app.domain.PayoffPlanner
 import com.loanly.app.domain.PlanResult
 import com.loanly.app.domain.SavingOpportunity
 import com.loanly.app.domain.Strategy
 import com.loanly.app.ui.components.*
+import com.loanly.app.ui.theme.Bento
 import com.loanly.app.ui.theme.FlowColors
-import com.loanly.app.ui.theme.Semantic
+import com.loanly.app.ui.theme.HeroNumber
+import com.loanly.app.ui.theme.LocalGlass
 import com.loanly.app.util.Fmt
+import kotlinx.coroutines.launch
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 @Composable
-fun PlanScreen(summary: FinanceSummary?, onOpenLoan: (Long) -> Unit) {
-    LoanlyScaffold(title = "Plan & insights") { padding ->
-        if (summary == null) {
-            LoadingBox(padding)
-        } else {
-            PlanContent(summary, padding, onOpenLoan)
+fun PlanScreen(summary: FinanceSummary?, onOpenLoan: (Long) -> Unit, onNudge: (NudgeAction) -> Unit = {}) {
+    LoanlyScaffold(title = "Plan") { padding ->
+        if (summary == null) LoadingBox(padding) else PlanContent(summary, padding, onOpenLoan, onNudge)
+    }
+}
+
+@Composable
+private fun PlanContent(s: FinanceSummary, padding: PaddingValues, onOpenLoan: (Long) -> Unit, onNudge: (NudgeAction) -> Unit) {
+    val insights = remember(s) { InsightsEngine.generate(s) }
+    val opportunities = remember(s) { InsightsEngine.savingOpportunities(s) }
+    val best = remember(s) { ContextEngine.bestMove(s) }
+    LazyColumn(contentPadding = listPadding(padding, 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        best?.let { item { BestMove(it, s, onNudge, Modifier.popIn(0)) } }
+        if (s.activeLoans.isNotEmpty()) item { PayoffLab(s, onOpenLoan, Modifier.popIn(1)) } else item { DebtFreeTile(s, Modifier.popIn(1)) }
+        if (s.monthlyIncome > 0) item { BudgetFlasks(s, Modifier.popIn(2)) }
+        if (opportunities.isNotEmpty()) item { SavingsCard(s, opportunities, Modifier.popIn(3)) }
+        if (insights.isNotEmpty()) {
+            item { SectionHeader("Everything we noticed", "${insights.size}") }
+            items(insights) { InsightRow(it) }
+        }
+        item { BannerAd() }
+    }
+}
+
+/** The one thing to do this month, front and centre. */
+private val GiantFigure = androidx.compose.ui.text.TextStyle(
+    fontSize = 68.sp, lineHeight = 68.sp, fontWeight = FontWeight.Black, letterSpacing = (-3).sp,
+)
+
+/**
+ * The plan's headline. A prepayment gets a poster: the monthly amount set huge, the loan it goes
+ * into as an ink chip, what it buys in two ink tiles, and the debt-free date moving. Anything
+ * else (a gap to close, a first step) gets the same type with its own figure.
+ */
+@Composable
+private fun BestMove(n: com.loanly.app.domain.Nudge, s: FinanceSummary, onNudge: (NudgeAction) -> Unit, modifier: Modifier) {
+    val move = remember(s) { ContextEngine.prepayMove(s) }?.takeIf { n.action is NudgeAction.OpenLoan }
+    BentoTile(modifier.fillMaxWidth(), color = n.tone.fill, contentColor = Bento.Ink, padding = 0.dp, onClick = n.action?.let { a -> { onNudge(a) } }) {
+        Box(Modifier.fillMaxWidth()) {
+            MorphBlob(Color.White.copy(alpha = 0.3f), Modifier.size(220.dp).align(Alignment.TopEnd).offset(x = 80.dp, y = (-70).dp), seed = 3)
+            MorphBlob(Bento.Ink.copy(alpha = 0.06f), Modifier.size(140.dp).align(Alignment.BottomStart).offset(x = (-60).dp, y = 50.dp), seed = 8)
+            Column(Modifier.padding(20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PulseDot(Bento.Ink, 7.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text("YOUR BEST MOVE", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Black, letterSpacing = 1.6.sp)
+                    Spacer(Modifier.weight(1f))
+                    if (n.action != null) {
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(Bento.Ink), contentAlignment = Alignment.Center) {
+                            Icon(Lucide.ArrowUpRight, contentDescription = n.actionLabel, tint = n.tone.fill, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+                if (move != null) PrepayPoster(move) else GenericPoster(n)
+            }
         }
     }
 }
 
 @Composable
-private fun PlanContent(s: FinanceSummary, padding: PaddingValues, onOpenLoan: (Long) -> Unit) {
-    val insights = remember(s) { InsightsEngine.generate(s) }
-    val opportunities = remember(s) { InsightsEngine.savingOpportunities(s) }
-    val sliderMax = remember(s) { niceCeil(maxOf(s.freeCash, s.totalEmi * 0.5, 10_000.0)) }
-    var extra by rememberSaveable { mutableFloatStateOf(roundTo500(s.freeCash.coerceIn(0.0, sliderMax) * 0.5)) }
-
-    LazyColumn(contentPadding = listPadding(padding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { DebtFreeHeader(s) }
-        if (s.activeLoans.isNotEmpty()) {
-            item {
-                AcceleratorCard(s, extra.coerceIn(0f, sliderMax.toFloat()), sliderMax, { extra = it }, onOpenLoan)
-            }
-        }
-        if (opportunities.isNotEmpty()) item { SavingsPotentialCard(s, opportunities) }
-        if (s.monthlyIncome > 0) item { BudgetRuleCard(s) }
-        item { SectionTitle("Smart insights") }
-        items(insights) { InsightCard(it) }
-        item { BannerAd() }
+private fun PrepayPoster(m: com.loanly.app.domain.PrepayMove) {
+    val shown = remember(m.extra) { Animatable(0f) }
+    LaunchedEffect(m.extra) { shown.animateTo(m.extra.toFloat(), spring(dampingRatio = 1f, stiffness = 40f)) }
+    Spacer(Modifier.height(10.dp))
+    Text("Put an extra", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Bento.Ink.copy(alpha = 0.7f))
+    Row(verticalAlignment = Alignment.Bottom) {
+        Text(Fmt.compact((Math.round(shown.value / 100.0) * 100.0)), style = GiantFigure)
+        Text(" / month", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(bottom = 10.dp))
     }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("into", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Bento.Ink.copy(alpha = 0.7f))
+        Spacer(Modifier.width(8.dp))
+        Row(
+            Modifier.clip(RoundedCornerShape(50)).background(Bento.Ink).padding(start = 5.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(28.dp).clip(CircleShape).background(m.loan.type.tint), contentAlignment = Alignment.Center) {
+                Icon(m.loan.type.icon, contentDescription = null, tint = Bento.Ink, modifier = Modifier.size(15.dp))
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                m.loan.name, color = Bento.Bone, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+            )
+            Text(" · ${Fmt.rate(m.loan.annualRate)}", color = Bento.Lime, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold)
+        }
+    }
+    Spacer(Modifier.height(16.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        GainTile(Fmt.duration(m.monthsSooner), "sooner debt-free", Modifier.weight(1f))
+        GainTile(Fmt.compact(m.interestSaved), "interest you keep", Modifier.weight(1f))
+    }
+    if (m.debtFreeBefore != null && m.debtFreeAfter != null) {
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Debt-free", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Bento.Ink.copy(alpha = 0.7f))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                Fmt.monthYear(m.debtFreeBefore),
+                style = MaterialTheme.typography.labelLarge.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough),
+                color = Bento.Ink.copy(alpha = 0.5f),
+            )
+            Icon(Lucide.ArrowRight, contentDescription = "becomes", tint = Bento.Ink, modifier = Modifier.padding(horizontal = 6.dp).size(14.dp))
+            Text(Fmt.monthYear(m.debtFreeAfter), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black)
+        }
+    }
+    Spacer(Modifier.height(4.dp))
+    Text(
+        if (m.fromSpareCash) "That's half your spare cash each month." else "Funded by the cuts suggested below.",
+        style = MaterialTheme.typography.bodySmall,
+        color = Bento.Ink.copy(alpha = 0.6f),
+    )
+}
+
+@Composable
+private fun GainTile(value: String, label: String, modifier: Modifier) {
+    Column(modifier.clip(RoundedCornerShape(20.dp)).background(Bento.Ink).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Text(value, color = Bento.Lime, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black, maxLines = 1)
+        Text(label, color = Bento.Bone.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+    }
+}
+
+@Composable
+private fun GenericPoster(n: com.loanly.app.domain.Nudge) {
+    Spacer(Modifier.height(10.dp))
+    n.figure?.let { Text(it, style = GiantFigure) }
+    Text(n.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+    Spacer(Modifier.height(4.dp))
+    Text(n.body, style = MaterialTheme.typography.bodyMedium, color = Bento.Ink.copy(alpha = 0.72f))
 }
 
 private fun niceCeil(x: Double): Double {
@@ -75,198 +204,311 @@ private fun niceCeil(x: Double): Double {
 
 private fun roundTo500(x: Double): Float = ((x / 500).roundToInt() * 500).toFloat()
 
+/**
+ * Drag the extra amount and watch the debt-free date and each loan's closing drop slide
+ * towards today. The strategy switch flips between avalanche and snowball.
+ */
 @Composable
-private fun DebtFreeHeader(s: FinanceSummary) {
-    if (s.activeLoans.isEmpty()) {
-        AppCard(containerColor = MaterialTheme.colorScheme.primaryContainer) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconBadge(Lucide.PartyPopper, MaterialTheme.colorScheme.onPrimaryContainer)
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("You're debt-free", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(
-                        "Direct ${Fmt.money(s.freeCash.coerceAtLeast(0.0))}/month to your emergency fund and investments.",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-            }
-        }
-        return
-    }
-    AppCard(containerColor = MaterialTheme.colorScheme.primaryContainer) {
-        val onColor = MaterialTheme.colorScheme.onPrimaryContainer
-        Text("At your current EMIs you'll be debt-free by", style = MaterialTheme.typography.labelLarge, color = onColor)
-        val date = s.debtFreeDate
-        Text(
-            date?.let(Fmt::monthYear) ?: "Never: some EMIs don't cover interest",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = if (date == null) Semantic.Bad else onColor,
-        )
-        s.monthsToDebtFree?.let { Text("${Fmt.duration(it)} from now", style = MaterialTheme.typography.bodyMedium, color = onColor) }
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-            StatTile("Outstanding", Fmt.compact(s.totalOutstanding), Modifier.weight(1f))
-            StatTile("Interest left", Fmt.compact(s.totalRemainingInterest), Modifier.weight(1f))
-            StatTile("Monthly EMI", Fmt.compact(s.totalEmi), Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun AcceleratorCard(
-    s: FinanceSummary,
-    extra: Float,
-    sliderMax: Double,
-    onExtraChange: (Float) -> Unit,
-    onOpenLoan: (Long) -> Unit,
-) {
+private fun PayoffLab(s: FinanceSummary, onOpenLoan: (Long) -> Unit, modifier: Modifier) {
+    val glass = LocalGlass.current
+    val sliderMax = remember(s) { niceCeil(maxOf(s.freeCash, s.totalEmi * 0.5, 10_000.0)) }
+    var extra by rememberSaveable { mutableFloatStateOf(roundTo500(s.freeCash.coerceIn(0.0, sliderMax) * 0.5)) }
     val baseline = remember(s) { PayoffPlanner.baseline(s.activeLoans, s.today) }
     val avalanche = remember(s, extra) { PayoffPlanner.plan(s.activeLoans, extra.toDouble(), Strategy.AVALANCHE, s.today) }
     val snowball = remember(s, extra) { PayoffPlanner.plan(s.activeLoans, extra.toDouble(), Strategy.SNOWBALL, s.today) }
-    val best = if (avalanche.totalInterest <= snowball.totalInterest) Strategy.AVALANCHE else Strategy.SNOWBALL
-    val bestPlan = if (best == Strategy.AVALANCHE) avalanche else snowball
+    val recommended = if (avalanche.totalInterest <= snowball.totalInterest) Strategy.AVALANCHE else Strategy.SNOWBALL
+    var picked by rememberSaveable { mutableStateOf<Strategy?>(null) }
+    val strategy = picked ?: recommended
+    val plan = if (strategy == Strategy.AVALANCHE) avalanche else snowball
+    val sooner = if (baseline.closes && plan.closes) baseline.months - plan.months else 0
+    val saved = if (baseline.closes && plan.closes) baseline.totalInterest - plan.totalInterest else 0.0
 
-    AppCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(Lucide.Rocket, MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(12.dp))
-            CardTitle("Close loans faster", "Extra you'll pay every month on top of EMIs")
+    BentoTile(modifier.fillMaxWidth(), color = glass.heroColor, contentColor = Bento.Bone, padding = 20.dp) {
+        Text("Debt-free by", style = MaterialTheme.typography.titleSmall, color = glass.heroMuted)
+        AnimatedContent(
+            plan.debtFreeDate?.let(Fmt::monthYear) ?: "Never",
+            transitionSpec = { (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { -it / 2 } + fadeOut()) },
+            label = "date",
+        ) { text -> Text(text, style = HeroNumber, color = if (plan.closes) Bento.Lime else Bento.Coral) }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 2.dp)) {
+            if (sooner > 0) SmallChip("${Fmt.duration(sooner)} sooner", Bento.Lime, Bento.Ink)
+            if (saved >= 1) SmallChip("${Fmt.compact(saved)} less interest", Bento.Bone, Bento.Ink)
+            if (sooner <= 0 && saved < 1) Text(
+                if (plan.closes) "at today's EMIs, ${Fmt.duration(plan.months)} from now" else "Some EMIs don't cover their interest",
+                style = MaterialTheme.typography.bodyMedium,
+                color = glass.heroMuted,
+            )
         }
+        Spacer(Modifier.height(16.dp))
+        PayoffTimeline(baseline, plan)
+        Spacer(Modifier.height(18.dp))
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(Fmt.money(extra.toDouble()), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            Text("/month", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, bottom = 3.dp))
+            Text("Extra each month", style = MaterialTheme.typography.titleSmall, color = glass.heroMuted, modifier = Modifier.weight(1f))
+            Text(Fmt.money(extra.toDouble()), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
         }
-        Slider(
-            value = extra,
-            onValueChange = { onExtraChange(roundTo500(it.toDouble())) },
-            valueRange = 0f..sliderMax.toFloat(),
-        )
+        LiquidSlider(extra.coerceIn(0f, sliderMax.toFloat()), { extra = roundTo500(it.toDouble()) }, 0f..sliderMax.toFloat())
         Text(
-            if (s.freeCash > 0) "Your unallocated cash is ${Fmt.money(s.freeCash)}/month. Freed EMIs from closed loans are rolled into the next one automatically."
-            else "You have no spare cash right now. Trim expenses below to fund prepayments. Freed EMIs still roll over automatically.",
+            if (s.freeCash > 0) "You have ${Fmt.money(s.freeCash)} spare a month. Freed EMIs roll into the next loan automatically."
+            else "No spare cash yet. Fund this from the cuts below; freed EMIs still roll over.",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = glass.heroMuted,
         )
-
-        StrategyRow("Current path", "Pay EMIs only, no prepayment", baseline, null, highlighted = false)
-        StrategyRow(Strategy.AVALANCHE.label, Strategy.AVALANCHE.blurb, avalanche, baseline, highlighted = best == Strategy.AVALANCHE)
-        StrategyRow(Strategy.SNOWBALL.label, Strategy.SNOWBALL.blurb, snowball, baseline, highlighted = best == Strategy.SNOWBALL)
-
-        if (bestPlan.events.isNotEmpty()) {
-            HorizontalDivider(Modifier.padding(vertical = 4.dp))
-            Text("Payoff order with ${best.label}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            bestPlan.events.forEachIndexed { index, event ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onOpenLoan(event.loanId) }
-                        .padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("${index + 1}.", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, modifier = Modifier.width(28.dp))
-                    Text(event.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    Text(Fmt.monthYear(event.date), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(14.dp))
+        StrategySwitch(strategy, recommended) { picked = it }
+        Spacer(Modifier.height(12.dp))
+        Text("Order they close", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold)
+        val baseMonths = baseline.events.associate { it.loanId to it.month }
+        plan.events.forEachIndexed { i, e ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { onOpenLoan(e.loanId) }
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(26.dp).clip(CircleShape).background(Bento.Lime), contentAlignment = Alignment.Center) {
+                    Text("${i + 1}", color = Bento.Ink, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black)
                 }
+                Spacer(Modifier.width(10.dp))
+                Text(e.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val gain = (baseMonths[e.loanId] ?: e.month) - e.month
+                if (gain > 0) Text("−${Fmt.duration(gain)}", style = MaterialTheme.typography.labelMedium, color = Bento.Lime, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(end = 8.dp))
+                Text(Fmt.monthYear(e.date), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.ExtraBold)
             }
         }
     }
 }
 
+/** Today on the left, the old debt-free date on the right; lime drops are the loans closing. */
 @Composable
-private fun StrategyRow(title: String, blurb: String, plan: PlanResult, baseline: PlanResult?, highlighted: Boolean) {
-    val border = if (highlighted) BorderStroke(1.5.dp, Semantic.Good) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    Surface(shape = RoundedCornerShape(14.dp), border = border, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                if (highlighted) Pill("Recommended", Semantic.Good)
+private fun PayoffTimeline(base: PlanResult, plan: PlanResult) {
+    val glass = LocalGlass.current
+    val span = maxOf(base.months, plan.months, 1).toFloat()
+    val anims = remember { mutableMapOf<Long, Animatable<Float, AnimationVector1D>>() }
+    plan.events.forEach { e -> anims.getOrPut(e.loanId) { Animatable(e.month / span) } }
+    val end by animateFloatAsState(plan.months / span, spring(dampingRatio = 0.7f, stiffness = 200f), label = "end")
+    LaunchedEffect(plan, span) {
+        plan.events.forEach { e -> launch { anims[e.loanId]?.animateTo(e.month / span, spring(dampingRatio = 0.55f, stiffness = 220f)) } }
+    }
+    val muted = glass.heroMuted
+    Column {
+        Canvas(Modifier.fillMaxWidth().height(34.dp)) {
+            val pad = 12.dp.toPx()
+            val y = size.height / 2f
+            val w = size.width - pad * 2
+            drawLine(muted.copy(alpha = 0.25f), Offset(pad, y), Offset(pad + w, y), 8.dp.toPx(), StrokeCap.Round)
+            drawLine(Bento.Lime.copy(alpha = 0.55f), Offset(pad, y), Offset(pad + w * end, y), 8.dp.toPx(), StrokeCap.Round)
+            base.events.forEach { e ->
+                drawCircle(muted.copy(alpha = 0.6f), 7.dp.toPx(), Offset(pad + w * (e.month / span), y), style = Stroke(2.dp.toPx()))
             }
-            Text(blurb, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(Modifier.fillMaxWidth()) {
-                StatTile("Debt-free", plan.debtFreeDate?.let(Fmt::monthYear) ?: "Never", Modifier.weight(1f))
-                StatTile("Takes", if (plan.closes) Fmt.duration(plan.months) else "—", Modifier.weight(1f))
-                StatTile("Interest", Fmt.compact(plan.totalInterest), Modifier.weight(1f))
+            plan.events.forEach { e ->
+                val x = pad + w * (anims[e.loanId]?.value ?: (e.month / span))
+                drawCircle(Bento.Lime, 9.dp.toPx(), Offset(x, y))
+                drawCircle(Bento.Ink, 3.dp.toPx(), Offset(x, y))
             }
-            if (baseline != null && baseline.closes && plan.closes) {
-                val months = baseline.months - plan.months
-                val saved = baseline.totalInterest - plan.totalInterest
-                if (months > 0 || saved > 0) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (months > 0) Pill("${Fmt.duration(months)} sooner", Semantic.Good)
-                        if (saved > 0) Pill("Save ${Fmt.compact(saved)}", Semantic.Good)
+            drawCircle(Bento.Bone, 6.dp.toPx(), Offset(pad, y))
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+            Text("Today", style = MaterialTheme.typography.labelSmall, color = muted, modifier = Modifier.weight(1f))
+            Text(
+                base.debtFreeDate?.let { "Without extra: ${Fmt.monthYear(it)}" } ?: "",
+                style = MaterialTheme.typography.labelSmall,
+                color = muted,
+                textAlign = TextAlign.End,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StrategySwitch(strategy: Strategy, recommended: Strategy, onPick: (Strategy) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.08f)).padding(4.dp)) {
+            Strategy.entries.forEach { st ->
+                val on = st == strategy
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(if (on) Bento.Bone else Color.Transparent)
+                        .clickable { onPick(st) }
+                        .padding(vertical = 10.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(st.label, color = if (on) Bento.Ink else Bento.Bone, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold)
+                    if (st == recommended) {
+                        Spacer(Modifier.width(6.dp))
+                        Icon(Lucide.Sparkles, contentDescription = "Recommended", tint = if (on) Bento.Ink else Bento.Lime, modifier = Modifier.size(14.dp))
                     }
                 }
             }
         }
+        Text(
+            strategy.blurb + if (strategy == recommended) " Best for you." else "",
+            style = MaterialTheme.typography.bodySmall,
+            color = LocalGlass.current.heroMuted,
+        )
+    }
+}
+
+/** A thick liquid track with a lime drop that swells while you drag it. */
+@Composable
+fun LiquidSlider(value: Float, onValueChange: (Float) -> Unit, range: ClosedFloatingPointRange<Float>, modifier: Modifier = Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    val dragged by interaction.collectIsDraggedAsState()
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (dragged || pressed) 1.3f else 1f, spring(dampingRatio = 0.4f, stiffness = 500f), label = "thumb")
+    Slider(
+        value = value,
+        onValueChange = onValueChange,
+        valueRange = range,
+        interactionSource = interaction,
+        modifier = modifier,
+        thumb = {
+            Box(
+                Modifier
+                    .size(30.dp)
+                    .graphicsLayer { scaleX = scale; scaleY = scale }
+                    .shadow(8.dp, CircleShape)
+                    .clip(CircleShape)
+                    .background(Bento.Lime)
+                    .border(4.dp, Bento.Ink, CircleShape),
+            )
+        },
+        track = { state ->
+            val span = (state.valueRange.endInclusive - state.valueRange.start).takeIf { it > 0f } ?: 1f
+            LiquidBar((state.value - state.valueRange.start) / span, Bento.Lime, track = Color.White.copy(alpha = 0.12f), height = 14.dp, animateIn = false)
+        },
+    )
+}
+
+@Composable
+private fun DebtFreeTile(s: FinanceSummary, modifier: Modifier) {
+    BentoTile(modifier.fillMaxWidth(), color = Bento.Lime, contentColor = Bento.Ink, padding = 20.dp) {
+        BlobIcon(Lucide.PartyPopper, Color.White.copy(alpha = 0.55f), size = 48.dp)
+        Spacer(Modifier.height(12.dp))
+        Text("No loans running", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+        Text(
+            if (s.freeCash > 0) "Send ${Fmt.money(s.freeCash)} a month to an emergency fund first, then invest it."
+            else "Add a loan to see your payoff plan here.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+/** The 50/30/20 rule as three flasks, each filled to its share of income. */
+@Composable
+private fun BudgetFlasks(s: FinanceSummary, modifier: Modifier) {
+    val income = s.monthlyIncome
+    val needs = (s.needs + s.totalEmi) / income
+    val wants = s.wants / income
+    val saved = ((s.freeCash + s.savingContributions) / income).coerceAtLeast(0.0)
+    AppCard(modifier) {
+        Text("50 · 30 · 20 check", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+        Text(
+            "Needs and EMIs under half your income, lifestyle under 30%, and at least 20% kept.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            Flask("Needs + EMIs", needs, 0.5, FlowColors.Needs, overIsBad = true)
+            Flask("Lifestyle", wants, 0.3, FlowColors.Wants, overIsBad = true)
+            Flask("Kept", saved, 0.2, Bento.LimeDeep, overIsBad = false)
+        }
     }
 }
 
 @Composable
-private fun SavingsPotentialCard(s: FinanceSummary, opportunities: List<SavingOpportunity>) {
+private fun Flask(label: String, actual: Double, target: Double, color: Color, overIsBad: Boolean) {
+    val ok = if (overIsBad) actual <= target else actual >= target
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        LiquidOrb(actual.toFloat().coerceIn(0f, 1f), if (ok) color else Bento.Coral, Modifier.size(88.dp)) {
+            Text(Fmt.pct(actual), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Text(
+            (if (overIsBad) "under " else "over ") + Fmt.pct(target),
+            style = MaterialTheme.typography.labelSmall,
+            color = if (ok) MaterialTheme.colorScheme.onSurfaceVariant else Bento.CoralDeep,
+            fontWeight = if (ok) FontWeight.Medium else FontWeight.Bold,
+        )
+    }
+}
+
+@Composable
+private fun SavingsCard(s: FinanceSummary, opportunities: List<SavingOpportunity>, modifier: Modifier) {
     val total = opportunities.sumOf { it.monthlySaving }
     val effect = remember(s, total) {
         if (s.activeLoans.isEmpty() || s.hasUnpayableLoan) null
         else PayoffPlanner.baseline(s.activeLoans, s.today) to PayoffPlanner.plan(s.activeLoans, total, Strategy.AVALANCHE, s.today)
     }
-    AppCard {
-        CardTitle("Where you can save", "Realistic cuts, category by category")
-        Text(
-            "${Fmt.money(total)}/month · ${Fmt.compact(total * 12)}/year",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = Semantic.Good,
-        )
+    AppCard(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Where you could save", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+                Text("Realistic cuts, by category", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                CountUpText(total, { Fmt.compact(it) }, MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black))
+                Text("a month", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         effect?.let { (base, plan) ->
             val months = base.months - plan.months
             val interest = base.totalInterest - plan.totalInterest
             if (months > 0 || interest > 0) {
                 Text(
-                    "Put this towards your loans and you'll be debt-free ${Fmt.duration(months.coerceAtLeast(0))} sooner, saving ${Fmt.compact(interest)} in interest.",
+                    "Put it into your loans: debt-free ${Fmt.duration(months.coerceAtLeast(0))} sooner, ${Fmt.compact(interest)} less interest.",
                     style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(Bento.Lime.copy(alpha = 0.35f)).padding(12.dp),
                 )
             }
         }
         opportunities.forEach { o ->
-            HorizontalDivider()
-            Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(vertical = 4.dp)) {
-                IconBadge(o.category.icon, o.category.defaultKind.color, 34.dp)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+                BlobIcon(o.category.icon, o.category.tint, size = 40.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("${o.category.label}: cut ${o.cutPct}%", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    Text("Now ${Fmt.money(o.current)}/mo. ${o.tip}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${o.category.label} · cut ${o.cutPct}%", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                    Text(o.tip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.width(8.dp))
-                Text("+${Fmt.compact(o.monthlySaving)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Semantic.Good)
+                Text("+${Fmt.compact(o.monthlySaving)}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black)
             }
         }
     }
 }
 
 @Composable
-private fun BudgetRuleCard(s: FinanceSummary) {
-    val income = s.monthlyIncome
-    val needs = (s.needs + s.totalEmi) / income
-    val wants = s.wants / income
-    val saved = ((s.freeCash + s.savingContributions) / income).coerceAtLeast(0.0)
-    AppCard {
-        CardTitle("50 / 30 / 20 check", "Needs (incl. EMIs) ≤ 50% · Wants ≤ 30% · Savings ≥ 20%")
-        BudgetBar("Needs + EMIs", needs, 0.5, FlowColors.Needs, overIsBad = true)
-        BudgetBar("Wants", wants, 0.3, FlowColors.Wants, overIsBad = true)
-        BudgetBar("Savings", saved, 0.2, FlowColors.Savings, overIsBad = false)
+private fun InsightRow(insight: Insight) {
+    val fill = when (insight.severity) {
+        com.loanly.app.domain.Severity.CRITICAL -> Bento.Coral
+        com.loanly.app.domain.Severity.WARNING -> com.loanly.app.ui.theme.Pastel.Butter
+        com.loanly.app.domain.Severity.OPPORTUNITY -> com.loanly.app.ui.theme.Pastel.Lavender
+        com.loanly.app.domain.Severity.GOOD -> Bento.Lime
     }
-}
-
-@Composable
-private fun BudgetBar(label: String, actual: Double, target: Double, color: Color, overIsBad: Boolean) {
-    val ok = if (overIsBad) actual <= target else actual >= target
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            Text(Fmt.pct(actual), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = if (ok) Semantic.Good else Semantic.Warn)
-            Text(" / ${Fmt.pct(target)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    BentoTile(Modifier.fillMaxWidth(), padding = 16.dp) {
+        Row(verticalAlignment = Alignment.Top) {
+            BlobIcon(insight.severity.icon, fill, size = 40.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(insight.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold)
+                Text(insight.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val chips = buildList {
+                    insight.monthsSaved?.takeIf { it > 0 }?.let { add("${Fmt.duration(it)} sooner") }
+                    insight.interestSaved?.takeIf { it >= 1 }?.let { add("Save ${Fmt.compact(it)}") }
+                    insight.monthlyImpact?.takeIf { it >= 1 }?.let { add("${Fmt.compact(it)}/mo") }
+                }
+                if (chips.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+                        chips.forEach { SmallChip(it, fill, Bento.Ink) }
+                    }
+                }
+            }
         }
-        Spacer(Modifier.height(4.dp))
-        ThinProgress(actual.toFloat(), color, height = 6.dp)
     }
 }

@@ -47,6 +47,24 @@ class MessageParserTest {
     }
 
     @Test
+    fun creditKeepsOnlyTheBalance() {
+        val p = parse("AX-FEDBNK-S", "Rs 90,000.00 credited to a/c X7730 on 01Jan27 by NEFT from ACME PVT LTD. Bal Rs 93,734.08 -Federal Bank")!!
+        assertEquals(MessageKind.BALANCE, p.kind)
+        assertEquals(93_734.08, p.balance!!, 0.001)
+    }
+
+    @Test
+    fun futureAutoDebitIsDue() {
+        val p = parse(
+            "VM-FIBETM-S",
+            "Hi, your Fibe loan EMI of Rs. 12546.0 will be auto-debited from your HSBC Bank account ending with XXXXXXX4821 on 08-12-2026. Keep sufficient balance on the due date to avoid charges.",
+        )!!
+        assertEquals(MessageKind.EMI_DUE, p.kind)
+        assertEquals(LocalDate.of(2026, 12, 8), p.dueDate)
+        assertEquals(MessageKind.EMI_PAID, parse("VM-FIBETM-S", "Your Fibe loan EMI of Rs. 12546 has been auto-debited from your account ending 4821.")!!.kind)
+    }
+
+    @Test
     fun futureDebitIsDue() {
         val p = parse("AX-AXISBK", "Your loan EMI of Rs 9,999 will be debited from a/c XX1122 on 07/11/2026 through NACH.")!!
         assertEquals(MessageKind.EMI_DUE, p.kind)
@@ -123,7 +141,9 @@ class MessageParserTest {
     @Test
     fun skipsOtpsOffersCreditsAndPromos() {
         assertNull(parse("VM-HDFCBK", "123456 is your OTP for a txn of Rs 2,000 at AMAZON. Do not share it with anyone."))
-        assertNull(parse("VM-HDFCBK", "Rs 50,000 credited to your a/c XX4321 by NEFT from ACME PVT LTD. Avl Bal Rs 92,000"))
+        // A credit is no spend; only its balance is kept, for the bounce guard.
+        assertEquals(MessageKind.BALANCE, parse("VM-HDFCBK", "Rs 50,000 credited to your a/c XX4321 by NEFT from ACME PVT LTD. Avl Bal Rs 92,000")!!.kind)
+        assertNull(parse("VM-HDFCBK", "Rs 50,000 credited to your a/c XX4321 by NEFT from ACME PVT LTD."))
         assertEquals(
             MessageKind.LOAN_OFFER,
             parse("VM-BAJAJF", "You are pre-approved for a personal loan up to Rs 5,00,000. Apply now!")!!.kind,
@@ -169,7 +189,7 @@ class MessageParserTest {
             "Dear Customer, Penal charge of Rs.39 has been applied on overdue amount on your loan account TWFXXXXX107 for the month of SEP26.",
             "Dear Customer, overdue charges of Rs.1750 for IDFC FIRST Bank Two Wheeler Loan xxxx0998 will be debited on 01-Oct-2026.",
             "EMI paid, but Rs.11685.80 charges are overdue on your IDFC FIRST Bank loan a/c. Pay now",
-            "Dear Customer, your SMFG India Credit loan no ending with 39556 is overdue for bounce and penal charges of INR 1000.",
+            "Dear Customer, your SMFG India Credit loan no ending with 48213 is overdue for bounce and penal charges of INR 1000.",
         ).forEach { assertEquals(it, MessageKind.LOAN_CHARGE, parse("JX-KOTAKP-S", it)!!.kind) }
         // Approvals and applications are offers; "due to" is not a due date.
         assertEquals(
@@ -191,7 +211,7 @@ class MessageParserTest {
     fun accountTailComesOnlyFromTheLoanAccount() {
         assertEquals("5678", parse("VM-HDFCBK", "Your A/c XX1234 is debited Rs 5000 towards EMI of Loan A/c XXXX5678.")!!.accountTail)
         assertNull(parse("VM-HDFCBK", "Loan Rs.5000 received towards your EMI. Thank you.")!!.accountTail)
-        assertEquals("9556", parse("VD-SMICOP-S", "Your EMI of INR 38091 for loan no ending with 39556 has been dishonored.")!!.accountTail)
+        assertEquals("8213", parse("VD-SMICOP-S", "Your EMI of INR 38091 for loan no ending with 48213 has been dishonored.")!!.accountTail)
     }
 
     @Test

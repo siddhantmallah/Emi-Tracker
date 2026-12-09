@@ -13,6 +13,7 @@ import com.loanly.app.data.Income
 import com.loanly.app.data.Loan
 import com.loanly.app.data.LoanPayment
 import com.loanly.app.domain.FinanceSummary
+import com.loanly.app.metrics.Metrics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -40,17 +41,32 @@ class MainViewModel(private val c: AppContainer) : ViewModel() {
     val offerCount: StateFlow<Int> = repo.offerCount.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val scanState = scanner.state
 
-    fun saveLoan(loan: Loan, targetOutstanding: Double?) = write { repo.saveLoan(loan, targetOutstanding) }
+    fun saveLoan(loan: Loan, targetOutstanding: Double?) = write {
+        repo.saveLoan(loan, targetOutstanding)
+        Metrics.event(Metrics.LOAN_SAVED) { putString("type", loan.type.name.lowercase()) }
+    }
     fun deleteLoan(loan: Loan) = write { repo.deleteLoan(loan) }
-    fun setEmiPaid(loanId: Long, instalment: Int, paid: Boolean) = write { repo.setEmiPaid(loanId, instalment, paid) }
+    fun setEmiPaid(loanId: Long, instalment: Int, paid: Boolean) = write {
+        repo.setEmiPaid(loanId, instalment, paid)
+        if (paid) Metrics.event(Metrics.EMI_TICKED)
+    }
     fun markOverduePaid(loanId: Long) = write { repo.markOverduePaid(loanId) }
     fun addPayment(payment: LoanPayment) = write { repo.addPayment(payment) }
     fun deletePayment(payment: LoanPayment) = write { repo.deletePayment(payment) }
-    fun saveExpense(expense: Expense) = write { repo.saveExpense(expense) }
+    fun saveExpense(expense: Expense) = write {
+        repo.saveExpense(expense)
+        Metrics.event(Metrics.EXPENSE_SAVED)
+    }
     fun deleteExpense(expense: Expense) = write { repo.deleteExpense(expense) }
-    fun saveIncome(income: Income) = write { repo.saveIncome(income) }
+    fun saveIncome(income: Income) = write {
+        repo.saveIncome(income)
+        Metrics.event(Metrics.INCOME_SAVED)
+    }
     fun deleteIncome(income: Income) = write { repo.deleteIncome(income) }
-    fun loadSampleData() = write { repo.addSampleData() }
+    fun loadSampleData() = write {
+        repo.addSampleData()
+        Metrics.event(Metrics.SAMPLE_LOADED)
+    }
 
     /** Clears everything with no scan in flight, then reads SMS from scratch next time. */
     fun clearAll() = write { scanner.exclusive(resetPosition = true) { repo.clearAll() } }

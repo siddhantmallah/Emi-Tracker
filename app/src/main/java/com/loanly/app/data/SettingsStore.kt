@@ -20,8 +20,12 @@ enum class ThemeMode(val label: String) {
 
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    /** Material You colours from the wallpaper (Android 12+). */
-    val dynamicColor: Boolean = true,
+    /** Material You colours from the wallpaper (Android 12+). Off by default: the bento palette is the brand. */
+    val dynamicColor: Boolean = false,
+    /** Currency, number and date formats; defaults to the phone's country. */
+    val region: Region = Region.fromDevice(),
+    /** Usage analytics and crash reports. null = not asked yet (on by default outside the EU and UK). */
+    val analyticsConsent: Boolean? = null,
     val appLock: Boolean = false,
     /** Last known Pro state, so ads don't flash before Play Billing answers. */
     val isPro: Boolean = false,
@@ -30,6 +34,8 @@ data class AppSettings(
     val autoSync: Boolean = true,
     /** Epoch millis of the last successful cloud sync; 0 = never. */
     val lastSyncAt: Long = 0,
+    /** Loan id → the bank account ("HSBC|4821") the user said its EMI is debited from. */
+    val loanAccounts: Map<Long, String> = emptyMap(),
 )
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings")
@@ -45,27 +51,49 @@ class SettingsStore(private val context: Context) {
         val autoSync = booleanPreferencesKey("auto_sync")
         val lastSyncAt = longPreferencesKey("last_sync_at")
         val deviceId = stringPreferencesKey("device_id")
+        val region = stringPreferencesKey("region")
+        val analyticsConsent = booleanPreferencesKey("analytics_consent")
+        val loanAccounts = stringPreferencesKey("loan_accounts")
     }
+
+    private fun decodeAccounts(raw: String?): Map<Long, String> = raw.orEmpty().lines().mapNotNull { line ->
+        val id = line.substringBefore('=', "").toLongOrNull() ?: return@mapNotNull null
+        id to line.substringAfter('=')
+    }.toMap()
 
     val settings: Flow<AppSettings> = context.settingsDataStore.data.map { p ->
         AppSettings(
             themeMode = p[Keys.themeMode]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.SYSTEM,
-            dynamicColor = p[Keys.dynamicColor] ?: true,
+            dynamicColor = p[Keys.dynamicColor] ?: false,
+            region = p[Keys.region]?.let { runCatching { Region.valueOf(it) }.getOrNull() } ?: Region.fromDevice(),
+            analyticsConsent = p[Keys.analyticsConsent],
             appLock = p[Keys.appLock] ?: false,
             isPro = p[Keys.isPro] ?: false,
             trackingDisclosureAccepted = p[Keys.disclosure] ?: false,
             autoSync = p[Keys.autoSync] ?: true,
             lastSyncAt = p[Keys.lastSyncAt] ?: 0,
+            loanAccounts = decodeAccounts(p[Keys.loanAccounts]),
         )
     }
 
     suspend fun setThemeMode(mode: ThemeMode) = put(Keys.themeMode, mode.name)
     suspend fun setDynamicColor(on: Boolean) = put(Keys.dynamicColor, on)
     suspend fun setAppLock(on: Boolean) = put(Keys.appLock, on)
+    suspend fun setRegion(region: Region) = put(Keys.region, region.name)
+    suspend fun setAnalyticsConsent(on: Boolean) = put(Keys.analyticsConsent, on)
     suspend fun setPro(on: Boolean) = put(Keys.isPro, on)
     suspend fun acceptTrackingDisclosure() = put(Keys.disclosure, true)
     suspend fun setAutoSync(on: Boolean) = put(Keys.autoSync, on)
     suspend fun setLastSyncAt(millis: Long) = put(Keys.lastSyncAt, millis)
+
+    /** Remembers which account pays a loan; null forgets it, so the app works it out again. */
+    suspend fun setLoanAccount(loanId: Long, accountKey: String?) {
+        context.settingsDataStore.edit { p ->
+            val m = decodeAccounts(p[Keys.loanAccounts]).toMutableMap()
+            if (accountKey == null) m.remove(loanId) else m[loanId] = accountKey
+            p[Keys.loanAccounts] = m.entries.joinToString("\n") { "${it.key}=${it.value}" }
+        }
+    }
 
     /** A random id for this install, so sync can tell its own uploads from another phone's. */
     suspend fun deviceId(): String {

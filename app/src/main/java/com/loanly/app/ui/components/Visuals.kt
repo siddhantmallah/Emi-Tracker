@@ -10,6 +10,7 @@ import com.loanly.app.data.LoanType
 import com.loanly.app.domain.Severity
 import com.loanly.app.ui.theme.FlowColors
 import com.loanly.app.ui.theme.Semantic
+import com.loanly.app.ui.theme.Pastel
 
 val LoanType.icon: ImageVector
     @Composable get() = when (this) {
@@ -94,3 +95,49 @@ fun dtiColor(ratio: Double): Color = when {
     ratio <= 0.5 -> Semantic.Warn
     else -> Semantic.Bad
 }
+
+/** Each category's own pastel, so a list reads by colour before you read the words. */
+val ExpenseCategory.tint: Color
+    get() = when (this) {
+        ExpenseCategory.RENT -> Pastel.Lavender
+        ExpenseCategory.GROCERIES -> Pastel.Mint
+        ExpenseCategory.UTILITIES -> Pastel.Butter
+        ExpenseCategory.MOBILE_INTERNET -> Pastel.Sky
+        ExpenseCategory.TRANSPORT -> Pastel.Peach
+        ExpenseCategory.INSURANCE -> Pastel.Sky
+        ExpenseCategory.EDUCATION -> Pastel.Lavender
+        ExpenseCategory.HEALTH -> Pastel.Rose
+        ExpenseCategory.HOUSEHOLD -> Pastel.Mint
+        ExpenseCategory.FAMILY -> Pastel.Peach
+        ExpenseCategory.SUBSCRIPTIONS -> Pastel.Rose
+        ExpenseCategory.DINING -> Pastel.Peach
+        ExpenseCategory.ENTERTAINMENT -> Pastel.Butter
+        ExpenseCategory.SHOPPING -> Pastel.Rose
+        ExpenseCategory.PERSONAL_CARE -> Pastel.Mint
+        ExpenseCategory.TRAVEL -> Pastel.Sky
+        ExpenseCategory.INVESTMENT -> Pastel.Lime
+        ExpenseCategory.OTHER -> Pastel.Sand
+    }
+
+val LoanType.tint: Color
+    get() = when (this) {
+        LoanType.HOME -> Pastel.Lavender
+        LoanType.CAR -> Pastel.Sky
+        LoanType.PERSONAL -> Pastel.Peach
+        LoanType.EDUCATION -> Pastel.Butter
+        LoanType.CREDIT_CARD -> Pastel.Rose
+        LoanType.GOLD -> Pastel.Butter
+        LoanType.BUSINESS -> Pastel.Mint
+        LoanType.CONSUMER -> Pastel.Sky
+        LoanType.OTHER -> Pastel.Sand
+    }
+
+val IncomeType.tint: Color
+    get() = when (this) {
+        IncomeType.SALARY -> Pastel.Lime
+        IncomeType.BUSINESS -> Pastel.Mint
+        IncomeType.FREELANCE -> Pastel.Sky
+        IncomeType.RENTAL -> Pastel.Lavender
+        IncomeType.INTEREST -> Pastel.Butter
+        IncomeType.OTHER -> Pastel.Sand
+    }

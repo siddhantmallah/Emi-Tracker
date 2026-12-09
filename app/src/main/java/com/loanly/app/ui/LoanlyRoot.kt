@@ -5,7 +5,22 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.graphics.Brush
+import com.loanly.app.BuildConfig
+import com.loanly.app.metrics.Metrics
+import com.loanly.app.ui.components.GooNavBar
+import com.loanly.app.ui.components.NavGlyph
+import com.loanly.app.ui.components.NavTab
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
@@ -36,11 +51,13 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.loanly.app.domain.FinanceSummary
+import com.loanly.app.domain.NudgeAction
 import com.loanly.app.ui.components.GlassBackdrop
 import com.loanly.app.ui.components.LoadingBox
 import com.loanly.app.ui.components.LocalBottomBarPadding
 import com.loanly.app.ui.components.Lucide
 import com.loanly.app.ui.components.glassHazeStyle
+import com.loanly.app.ui.screens.BounceGuardScreen
 import com.loanly.app.ui.screens.CalculatorScreen
 import com.loanly.app.ui.screens.CashFlowScreen
 import com.loanly.app.ui.screens.DashboardScreen
@@ -53,6 +70,8 @@ import com.loanly.app.ui.screens.MessagesScreen
 import com.loanly.app.ui.screens.PlanScreen
 import com.loanly.app.ui.screens.SettingsScreen
 import com.loanly.app.ui.screens.SignInScreen
+import com.loanly.app.ui.screens.SpendingScreen
+import androidx.compose.runtime.produceState
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.hazeBlur
@@ -71,6 +90,8 @@ object Routes {
     const val SETTINGS = "settings"
     const val SIGN_IN = "sign-in"
     const val CALCULATOR = "calculator"
+    const val SPENDING = "spending"
+    const val BOUNCE_GUARD = "bounce-guard"
 
     fun loanDetail(id: Long) = "loan/$id"
     fun loanEdit(id: Long? = null) = if (id == null) "loan-edit" else "loan-edit?id=$id"
@@ -81,7 +102,7 @@ object Routes {
 private enum class TopTab(val route: String, val label: String) {
     HOME(Routes.DASHBOARD, "Home"),
     LOANS(Routes.LOANS, "Loans"),
-    CASHFLOW(Routes.CASHFLOW, "Cash flow"),
+    CASHFLOW(Routes.CASHFLOW, "Cash"),
     PLAN(Routes.PLAN, "Plan");
 
     val icon: ImageVector
@@ -90,6 +111,14 @@ private enum class TopTab(val route: String, val label: String) {
             LOANS -> Lucide.Landmark
             CASHFLOW -> Lucide.Wallet
             PLAN -> Lucide.Target
+        }
+
+    val glyph: NavGlyph
+        get() = when (this) {
+            HOME -> NavGlyph.HOME
+            LOANS -> NavGlyph.LOANS
+            CASHFLOW -> NavGlyph.CASH
+            PLAN -> NavGlyph.PLAN
         }
 }
 
@@ -111,7 +140,15 @@ fun LoanlyRoot() {
         account.onAppStart()
     }
 
-    val barHeight = if (currentTab != null) 80.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
+    // Usage metrics: one screen_view per destination.
+    DisposableEffect(nav) {
+        val listener = androidx.navigation.NavController.OnDestinationChangedListener { _, dest, _ -> dest.route?.let(Metrics::screen) }
+        nav.addOnDestinationChangedListener(listener)
+        onDispose { nav.removeOnDestinationChangedListener(listener) }
+    }
+
+    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val barHeight = if (currentTab != null) 64.dp + 12.dp + 16.dp + navInset else 0.dp
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().hazeSource(haze)) {
             GlassBackdrop()
@@ -123,23 +160,30 @@ fun LoanlyRoot() {
             }
         }
         if (currentTab != null) {
-            NavigationBar(
-                modifier = Modifier.align(Alignment.BottomCenter).hazeBlur(HazeInput.Sources(haze), glassHazeStyle()),
-                containerColor = Color.Transparent,
-                tonalElevation = 0.dp,
-            ) {
-                TopTab.entries.forEach { tab ->
-                    NavigationBarItem(
-                        selected = tab == currentTab,
-                        onClick = { nav.navigateToTab(tab.route) },
-                        icon = { Icon(tab.icon, contentDescription = null) },
-                        label = { Text(tab.label) },
-                    )
-                }
-            }
+            // Content fades out under the floating bar instead of being cut off.
+            val bg = MaterialTheme.colorScheme.background
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(barHeight + 24.dp)
+                    .background(Brush.verticalGradient(listOf(bg.copy(alpha = 0f), bg.copy(alpha = 0.92f), bg))),
+            )
+            val tabs = TopTab.entries.map { NavTab(it.label, it.icon, it.glyph) }
+            GooNavBar(
+                tabs = tabs,
+                selected = TopTab.entries.indexOf(currentTab),
+                onSelect = { nav.navigateToTab(TopTab.entries[it].route) },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(start = 16.dp, end = 16.dp, bottom = navInset + 12.dp)
+                    .fillMaxWidth(),
+            )
         }
     }
 }
+
+private val tabRoutes = setOf(Routes.DASHBOARD, Routes.LOANS, Routes.CASHFLOW, Routes.PLAN)
 
 @Composable
 private fun LoanlyNavHost(nav: NavHostController, vm: MainViewModel, account: AccountViewModel, modifier: Modifier) {
@@ -147,20 +191,53 @@ private fun LoanlyNavHost(nav: NavHostController, vm: MainViewModel, account: Ac
     val messages by vm.messages.collectAsStateWithLifecycle()
     val scan by vm.scanState.collectAsStateWithLifecycle()
     val settings by account.settings.collectAsStateWithLifecycle()
+    val user by account.user.collectAsStateWithLifecycle()
+    // Spending history is worked out off the main thread whenever new bank messages land.
+    val spendReport by produceState<com.loanly.app.domain.SpendReport?>(null, messages) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            com.loanly.app.domain.SpendIntel.report(messages, java.time.LocalDate.now())
+        }
+    }
+    // Which EMIs are about to bounce, from the balances in bank messages.
+    val guard by produceState<com.loanly.app.domain.BounceGuardReport?>(null, summary, messages, settings.loanAccounts) {
+        val s = summary ?: return@produceState
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            com.loanly.app.domain.BounceGuard.report(s, messages, java.time.LocalDate.now(), settings.loanAccounts)
+        }
+    }
     val idArg = navArgument("id") {
         type = NavType.LongType
         defaultValue = -1L
     }
 
-    // Screens are see-through (glass), so the old one fades out before the new one fades in.
+    // Context cards ask for a next step; this is where each one goes.
+    val onNudge: (NudgeAction) -> Unit = { a ->
+        when (a) {
+            is NudgeAction.OpenLoan -> nav.navigate(Routes.loanDetail(a.id))
+            is NudgeAction.OpenExpense -> nav.navigate(Routes.expenseEdit(a.id))
+            NudgeAction.AddIncome -> nav.navigate(Routes.incomeEdit())
+            NudgeAction.AddExpense -> nav.navigate(Routes.expenseEdit())
+            NudgeAction.AddLoan -> nav.navigate(Routes.loanEdit())
+            NudgeAction.OpenPlan -> nav.navigateToTab(Routes.PLAN)
+        }
+    }
+
+    // Tabs swap with a soft zoom; detail screens slide in from the side and back out.
+    val zoom = spring<Float>(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)
     NavHost(
         navController = nav,
         startDestination = Routes.DASHBOARD,
         modifier = modifier,
-        enterTransition = { fadeIn(tween(durationMillis = 180, delayMillis = 90)) },
-        exitTransition = { fadeOut(tween(durationMillis = 90)) },
-        popEnterTransition = { fadeIn(tween(durationMillis = 180, delayMillis = 90)) },
-        popExitTransition = { fadeOut(tween(durationMillis = 90)) },
+        enterTransition = {
+            if (targetState.destination.route in tabRoutes && initialState.destination.route in tabRoutes) {
+                fadeIn(tween(220)) + scaleIn(zoom, initialScale = 0.96f)
+            } else {
+                fadeIn(tween(220)) + slideInHorizontally(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) { it / 3 }
+            }
+        },
+        exitTransition = { fadeOut(tween(120)) },
+        popEnterTransition = { fadeIn(tween(220)) + scaleIn(zoom, initialScale = 0.97f) },
+        popExitTransition = { fadeOut(tween(160)) + slideOutHorizontally(tween(220)) { it / 3 } },
     ) {
         composable(Routes.DASHBOARD) {
             DashboardScreen(
@@ -175,10 +252,20 @@ private fun LoanlyNavHost(nav: NavHostController, vm: MainViewModel, account: Ac
                 onOpenMessages = { nav.navigate(Routes.MESSAGES) },
                 onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                 onOpenCalculator = { nav.navigate(Routes.CALCULATOR) },
+                onOpenSpending = { nav.navigate(Routes.SPENDING) },
+                spend = spendReport,
+                guard = guard,
+                onOpenGuard = { nav.navigate(Routes.BOUNCE_GUARD) },
                 onTickDue = { d -> d.instalment?.let { vm.setEmiPaid(d.refId, it, true) } },
                 autoTracking = scan.smsAccess || scan.emailAccess,
                 messages = messages,
                 onLoadSample = vm::loadSampleData,
+                region = settings.region,
+                onRegionChange = account::setRegion,
+                signedIn = user != null,
+                onSignIn = { nav.navigate(Routes.SIGN_IN) },
+                askAnalytics = BuildConfig.FIREBASE_CONFIGURED && settings.analyticsConsent == null && settings.region.analyticsNeedsOptIn,
+                onAnswerAnalytics = account::setAnalyticsConsent,
             )
         }
         composable(Routes.LOANS) {
@@ -186,6 +273,9 @@ private fun LoanlyNavHost(nav: NavHostController, vm: MainViewModel, account: Ac
                 summary = summary,
                 onAdd = { nav.navigate(Routes.loanEdit()) },
                 onOpen = { nav.navigate(Routes.loanDetail(it)) },
+                onNudge = onNudge,
+                guard = guard,
+                onOpenGuard = { nav.navigate(Routes.BOUNCE_GUARD) },
             )
         }
         composable(Routes.CASHFLOW) {
@@ -195,10 +285,13 @@ private fun LoanlyNavHost(nav: NavHostController, vm: MainViewModel, account: Ac
                 onEditExpense = { nav.navigate(Routes.expenseEdit(it)) },
                 onAddIncome = { nav.navigate(Routes.incomeEdit()) },
                 onEditIncome = { nav.navigate(Routes.incomeEdit(it)) },
+                onNudge = onNudge,
+                spend = spendReport,
+                onOpenSpending = { nav.navigate(Routes.SPENDING) },
             )
         }
         composable(Routes.PLAN) {
-            PlanScreen(summary = summary, onOpenLoan = { nav.navigate(Routes.loanDetail(it)) })
+            PlanScreen(summary = summary, onOpenLoan = { nav.navigate(Routes.loanDetail(it)) }, onNudge = onNudge)
         }
         composable(Routes.LOAN_DETAIL, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
             val id = entry.arguments?.getLong("id") ?: -1L
@@ -215,6 +308,26 @@ private fun LoanlyNavHost(nav: NavHostController, vm: MainViewModel, account: Ac
                 onMarkOverduePaid = { vm.markOverduePaid(id) },
                 onAddPayment = vm::addPayment,
                 onDeletePayment = vm::deletePayment,
+                guard = guard,
+                onChooseAccount = account::setLoanAccount,
+                onOpenGuard = { nav.navigate(Routes.BOUNCE_GUARD) },
+            )
+        }
+        composable(Routes.BOUNCE_GUARD) {
+            BounceGuardScreen(
+                report = guard,
+                summary = summary,
+                onBack = { nav.popBackStack() },
+                onOpenLoan = { nav.navigate(Routes.loanDetail(it)) },
+                onChoose = account::setLoanAccount,
+            )
+        }
+        composable(Routes.SPENDING) {
+            SpendingScreen(
+                report = spendReport,
+                autoTracking = scan.smsAccess || scan.emailAccess,
+                onBack = { nav.popBackStack() },
+                onOpenMessages = { nav.navigate(Routes.MESSAGES) },
             )
         }
         composable(Routes.MESSAGES) {
@@ -256,6 +369,7 @@ private fun LoanlyNavHost(nav: NavHostController, vm: MainViewModel, account: Ac
             EditHost(summary, id, find = { s -> s.expenses.firstOrNull { it.expense.id == id }?.expense }) { existing ->
                 ExpenseEditScreen(
                     existing = existing,
+                    summary = summary,
                     onSave = {
                         vm.saveExpense(it)
                         nav.popBackStack()
@@ -273,6 +387,7 @@ private fun LoanlyNavHost(nav: NavHostController, vm: MainViewModel, account: Ac
             EditHost(summary, id, find = { s -> s.incomes.firstOrNull { it.id == id } }) { existing ->
                 IncomeEditScreen(
                     existing = existing,
+                    summary = summary,
                     onSave = {
                         vm.saveIncome(it)
                         nav.popBackStack()

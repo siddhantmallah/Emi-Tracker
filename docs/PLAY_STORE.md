@@ -14,7 +14,8 @@ Pro product ID: **`emitrack_pro`** (one-time, non-consumable).
 3. **Authentication → Sign-in method**: enable **Google**, **Email/Password** and **Phone**.
    - Phone sign-in also needs the **Play Integrity API** turned on in Google Cloud for the project.
    - Phone OTP is billed per SMS after the free quota. Add test numbers while developing.
-4. **Firestore Database → Create database** (production mode, region `asia-south1`), then publish the rules in [`firestore.rules`](../firestore.rules).
+4. **Analytics, Crashlytics, Performance**: nothing to set up beyond `google-services.json`. When the file is present, the build also applies the Crashlytics plugin so release crash reports are de-obfuscated. In the console, open Crashlytics once and launch a build so it starts receiving reports.
+5. **Firestore Database → Create database** (production mode, region `asia-south1`), then publish the rules in [`firestore.rules`](../firestore.rules).
 
 ## 2. AdMob
 
@@ -47,6 +48,7 @@ Build the bundle with `./gradlew bundleRelease` → `app/build/outputs/bundle/re
 
 ## 4. Play Console
 
+- **Countries**: Production → Countries/regions → add **India, United Kingdom, United States** and the **EU member states** only. The app's region setting (₹ £ $ €) defaults from the phone's country. SMS auto-tracking only understands Indian bank messages.
 - **In-app product**: Monetize → Products → In-app products → create `emitrack_pro`, set a price, and activate it.
 - **Privacy policy**: `https://siddhantmallah.github.io/Emi-Tracker/`, served by GitHub Pages from the `gh-pages` branch of this repo (the URL in `SettingsScreen.kt` → `PRIVACY_POLICY_URL`). When [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md) changes, update `index.html` on `gh-pages` too.
 - **Account deletion**: Play requires a web link as well as the in-app option: `https://siddhantmallah.github.io/Emi-Tracker/delete-account.html`.
@@ -63,6 +65,7 @@ Build the bundle with `./gradlew bundleRelease` → `app/build/outputs/bundle/re
   | Financial info: loans, payments, expenses, income | Yes (only when signed in) | No | App functionality, backup | Yes |
   | SMS / emails | No (processed on device only) | No | — | — |
   | Device or other IDs (advertising ID) | Yes | Yes (AdMob) | Advertising, analytics | No in the free tier |
+  | App interactions, crash logs, diagnostics | Yes | No | Analytics, app performance | Yes (Settings switch; opt-in in EU/UK) |
   | Purchase history | Yes | No | App functionality | — |
 
   Data is encrypted in transit, and users can ask for deletion.

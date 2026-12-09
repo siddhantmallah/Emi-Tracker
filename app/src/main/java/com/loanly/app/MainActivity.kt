@@ -3,7 +3,6 @@ package com.loanly.app
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -12,10 +11,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import com.loanly.app.util.Fmt
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -44,7 +46,9 @@ class MainActivity : FragmentActivity() {
         })
         container.ads.gatherConsent(this)
 
-        setContent {
+        // A ComposeView set directly: activity-compose's setContent looks the content frame up first,
+        // and that lookup crashed on one cold start on a Samsung phone.
+        setContentView(ComposeView(this).apply { setContent {
             // null until DataStore answers, so a locked app never flashes its content first.
             val loaded by container.settings.settings.collectAsStateWithLifecycle(null)
             val settings = loaded ?: AppSettings()
@@ -64,14 +68,16 @@ class MainActivity : FragmentActivity() {
                 CompositionLocalProvider(LocalAdsEnabled provides (adsAllowed && !pro.isPro && !settings.isPro)) {
                     if (loaded == null) {
                         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-                    } else if (settings.appLock && locked && AppLock.isAvailable(this)) {
-                        LockScreen(onUnlock = { AppLock.prompt(this, onUnlocked = { locked = false }) })
+                    } else if (settings.appLock && locked && AppLock.isAvailable(this@MainActivity)) {
+                        LockScreen(onUnlock = { AppLock.prompt(this@MainActivity, onUnlocked = { locked = false }) })
                         LaunchedEffect(Unit) { AppLock.prompt(this@MainActivity, onUnlocked = { locked = false }) }
                     } else {
+                        // Amounts follow the region; Fmt's region is snapshot state, so screens redraw on a change.
+                        SideEffect { Fmt.region = settings.region }
                         LoanlyRoot()
                     }
                 }
             }
-        }
+        } })
     }
 }
