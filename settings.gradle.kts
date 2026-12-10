@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "EMI Track"
+rootProject.name = "Budgee"
 include(":app")

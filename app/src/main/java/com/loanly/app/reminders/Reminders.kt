@@ -58,6 +58,11 @@ object Reminders {
 
     fun createChannel(context: Context) = Notifier.createChannels(context)
 
+    /** Runs the morning check straight away (debug builds, for testing notifications). */
+    fun runNow(context: Context) {
+        WorkManager.getInstance(context).enqueue(androidx.work.OneTimeWorkRequestBuilder<DueReminderWorker>().build())
+    }
+
     /** Once a day, starting at the next 9am, so reminders come with the morning and not at 3am. */
     fun schedule(context: Context) {
         val now = LocalDateTime.now()

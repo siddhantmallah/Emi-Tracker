@@ -26,7 +26,7 @@ object CsvExport {
         val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
             type = "text/csv"
             putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-            putExtra(Intent.EXTRA_SUBJECT, "EMI Track export $stamp")
+            putExtra(Intent.EXTRA_SUBJECT, "Budgee export $stamp")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(Intent.createChooser(send, "Export data").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

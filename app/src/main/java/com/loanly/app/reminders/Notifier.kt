@@ -36,7 +36,7 @@ import java.time.LocalTime
 /** Posts every notification the app sends, so they all look and behave the same. */
 object Notifier {
     const val EXTRA_ROUTE = "open_route"
-    private const val GROUP = "emitrack"
+    private const val GROUP = "budgee"
 
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -131,8 +131,13 @@ object Notifier {
         if (res != null) {
             paint.color = android.graphics.Color.WHITE
             c.drawRoundRect(RectF(0f, 0f, px.toFloat(), px.toFloat()), r, r, paint)
+            if (brand.fill) {
+                // Clip the app icon to the same rounded square.
+                val clip = android.graphics.Path().apply { addRoundRect(RectF(0f, 0f, px.toFloat(), px.toFloat()), r, r, android.graphics.Path.Direction.CW) }
+                c.clipPath(clip)
+            }
             ContextCompat.getDrawable(context, res)?.let { d ->
-                val pad = (px * 0.16f).toInt()
+                val pad = if (brand.fill) 0 else (px * 0.16f).toInt()
                 val box = px - 2 * pad
                 val iw = d.intrinsicWidth.coerceAtLeast(1)
                 val ih = d.intrinsicHeight.coerceAtLeast(1)

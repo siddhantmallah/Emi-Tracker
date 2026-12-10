@@ -4,7 +4,7 @@ import java.util.Currency
 import java.util.Locale
 
 /**
- * The markets EMI Track is offered in. The region picks the currency, number grouping,
+ * The markets Budgee is offered in. The region picks the currency, number grouping,
  * short forms (lakh/crore in India, K/M elsewhere), date order and phone prefix.
  */
 enum class Region(

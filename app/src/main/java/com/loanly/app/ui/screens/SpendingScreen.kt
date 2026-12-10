@@ -111,7 +111,7 @@ fun SpendingScreen(
                     EmptyTile(
                         Lucide.MessageSquareText,
                         if (autoTracking) "No spends read yet" else "Let your bank messages fill this in",
-                        "Turn on auto-track and EMI Track reads debit alerts from your bank on this phone. You'll see your history, habits and the small spends that add up. Nothing leaves your phone.",
+                        "Turn on auto-track and Budgee reads debit alerts from your bank on this phone. You'll see your history, habits and the small spends that add up. Nothing leaves your phone.",
                         if (autoTracking) "Check messages" else "Turn on auto-track",
                         onOpenMessages,
                     )
@@ -305,7 +305,7 @@ private fun HabitCard(h: Habit) {
                     )
                 }
                 Spacer(Modifier.height(12.dp))
-                Text(h.payee, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(com.loanly.app.ui.components.Brands.displayName(h.payee), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${h.visits} visits · about ${Fmt.compact(h.avgTicket)} each", style = MaterialTheme.typography.bodySmall, color = Bento.Ink.copy(alpha = 0.65f), maxLines = 1)
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.Bottom) {
@@ -393,7 +393,7 @@ private fun HeatMap(r: SpendReport, modifier: Modifier) {
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(t.group.tint))
                 Spacer(Modifier.width(8.dp))
-                Text(t.payee ?: t.group.label, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(t.payee?.let(com.loanly.app.ui.components.Brands::displayName) ?: t.group.label, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Text(Fmt.money(t.amount), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
             }
         }
@@ -516,7 +516,7 @@ private fun PayeeList(list: List<PayeeTotal>) {
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(p.payee, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(com.loanly.app.ui.components.Brands.displayName(p.payee), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(4.dp))
                     LiquidBar((p.amount / top).toFloat(), p.group.tint, height = 6.dp, track = Color.Transparent)
                 }
@@ -539,7 +539,7 @@ private fun BiggestList(list: List<SpendTxn>) {
                 BrandOrIcon(listOf(t.payee), t.group.icon, t.group.tint, size = 36.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(t.payee ?: t.group.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(t.payee?.let(com.loanly.app.ui.components.Brands::displayName) ?: t.group.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         t.at.format(DateTimeFormatter.ofPattern("EEE d MMM · h:mm a", Locale.ENGLISH)),
                         style = MaterialTheme.typography.labelSmall,

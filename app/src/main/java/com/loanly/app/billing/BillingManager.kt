@@ -35,7 +35,7 @@ data class ProState(
 )
 
 /**
- * The one-time "EMI Track Pro" purchase ([BuildConfig.PRO_PRODUCT_ID]) that removes ads.
+ * The one-time "Budgee Pro" purchase ([BuildConfig.PRO_PRODUCT_ID]) that removes ads.
  * Play Billing is the source of truth; the last answer is cached in [SettingsStore] so ads
  * don't flash on start before Play replies.
  */

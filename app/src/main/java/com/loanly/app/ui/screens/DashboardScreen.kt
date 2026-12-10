@@ -618,7 +618,7 @@ private fun AnalyticsConsentTile(onAnswer: (Boolean) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Lucide.ChartColumn, contentDescription = null)
             Spacer(Modifier.width(10.dp))
-            Text("Help improve EMI Track?", style = MaterialTheme.typography.titleMedium)
+            Text("Help improve Budgee?", style = MaterialTheme.typography.titleMedium)
         }
         Spacer(Modifier.height(6.dp))
         Text(
@@ -812,7 +812,7 @@ private fun Welcome(
             Box(Modifier.fillMaxWidth()) {
                 Column {
                     Text("Welcome to", style = MaterialTheme.typography.titleMedium, color = LocalGlass.current.heroMuted)
-                    Text("EMI Track", style = MaterialTheme.typography.displaySmall, color = Bento.Lime)
+                    Text("Budgee", style = MaterialTheme.typography.displaySmall, color = Bento.Lime)
                     Spacer(Modifier.height(8.dp))
                     Text(
                         "Track every EMI and bill, see where your money goes, and get a plan to be debt-free sooner.",
@@ -825,7 +825,7 @@ private fun Welcome(
             BentoTile(Modifier.fillMaxWidth().popIn(2), color = Bento.Lime, contentColor = Bento.Ink, onClick = onSignIn, onClickLabel = "Sign in") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Used EMI Track before?", style = MaterialTheme.typography.titleMedium)
+                        Text("Used Budgee before?", style = MaterialTheme.typography.titleMedium)
                         Text("Sign in with Google to restore your data", style = MaterialTheme.typography.bodySmall)
                     }
                     Icon(Lucide.ArrowRight, contentDescription = null)

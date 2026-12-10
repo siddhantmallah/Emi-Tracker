@@ -184,7 +184,7 @@ object NotifyRules {
         }
         val body = when (stage) {
             "late" -> "${Fmt.money(d.amount)} was due ${Fmt.date(d.date)}. Paying today keeps late fees and the hit to your credit score down."
-            "today" -> "${Fmt.money(d.amount)} · ${d.subtitle}. Already paid? Tick it off."
+            "today" -> "${Fmt.money(d.amount)} · ${d.subtitle}." + if (d.isLoan && d.instalment != null) " Already paid? Tap Mark paid." else ""
             else -> "${Fmt.money(d.amount)} on ${Fmt.date(d.date)} · ${d.subtitle}"
         }
         Alert(

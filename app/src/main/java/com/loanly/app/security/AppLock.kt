@@ -27,7 +27,7 @@ object AppLock {
         )
         prompt.authenticate(
             BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Unlock EMI Track")
+                .setTitle("Unlock Budgee")
                 .setSubtitle("Your loans and spending are protected")
                 .setAllowedAuthenticators(AUTHENTICATORS)
                 .build(),

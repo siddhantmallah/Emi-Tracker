@@ -222,7 +222,7 @@ private fun ScanCard(scan: ScanState, askedOnce: Boolean, onAllow: () -> Unit, o
             IconBadge(Lucide.MessageSquareText, onColor)
             Text("Track loans from your SMS", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = onColor)
             Text(
-                "EMI Track reads bank and lender SMS to tick EMIs as they're debited, untick ones that bounce, and catch due " +
+                "Budgee reads bank and lender SMS to tick EMIs as they're debited, untick ones that bounce, and catch due " +
                     "reminders, rate changes, balance updates, card bills and what you spend. It checks the last " +
                     "${MessageScanner.HISTORY_DAYS / 30} months, then every new SMS as it arrives.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -305,7 +305,7 @@ private fun EmailCard(enabled: Boolean, onAllow: () -> Unit) {
             }
         }
         Text(
-            "EMI Track sees each new email's sender, subject and preview from its notification. Emails that aren't " +
+            "Budgee sees each new email's sender, subject and preview from its notification. Emails that aren't " +
                 "about money are ignored and never stored. Only emails still showing as notifications, or arriving " +
                 "after you allow access, can be read.",
             style = MaterialTheme.typography.bodySmall,
@@ -563,7 +563,7 @@ private fun TrackingDisclosure(onAgree: () -> Unit, onDecline: () -> Unit) {
         title = { Text("Before you allow access") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("EMI Track reads your SMS and the notifications of your email apps to find messages from banks, lenders and card issuers.")
+                Text("Budgee reads your SMS and the notifications of your email apps to find messages from banks, lenders and card issuers.")
                 Text("From them it reads EMI payments and bounces, due dates, loan balances, interest-rate changes, card bills and debits, to keep your loans and spending up to date.")
                 Text("This happens only on your phone. Message text is never uploaded, shared or used for ads. OTPs and personal messages are skipped.")
                 Text("You can turn this off any time in your phone's settings.")

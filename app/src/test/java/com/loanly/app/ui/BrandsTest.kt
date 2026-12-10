@@ -22,16 +22,44 @@ class BrandsTest {
         assertEquals("YouTube Music", title("YouTube Music Premium"))
         assertEquals("YouTube", title("YouTube Premium"))
         assertEquals("Google Play", title("Google Play"))
-        assertEquals("Google", title("GOOGLE *Google One"))
+        assertEquals("Google One", title("GOOGLE *Google One"))
+        assertEquals("Google", title("GOOGLE CLOUD INDIA"))
         assertEquals("Spotify", title("Spotify India"))
         assertEquals("Swiggy", title("Swiggy Instamart"))
+        assertEquals("Blinkit", title("Blinkit"))
         assertEquals("Jio Payments Bank", title("Jio Payments Bank"))
         assertEquals("Jio", title("Jio Recharge"))
+        assertEquals("Airtel", title("Bharti Airte"))
+        assertEquals("Wells Fargo", title("Wells Farg"))
+    }
+
+    @Test fun lendersUtilitiesAndMostSpecific() {
+        assertEquals("SMFG India Credit", title("SMFG"))
+        assertEquals("Fibe", title("Fibe EMI"))
+        assertEquals("Bajaj Finance", title("Bajaj Finance Ltd"))
+        assertEquals("Mahanagar Gas", title("Mahangar Gas"))
+        assertEquals("Google One", title("Google One"))
+        assertEquals("HDFC Life", title("HDFC Life Insurance"))
+        assertEquals("L&T Finance", title("L&T Finance"))
+        assertEquals("Netflix", title("NETFLIXINDIA"))
+        assertEquals("Lloyds Bank", title("LLOYDS BANK PLC"))
+        assertEquals("Capital One", title("Capital One"))
+    }
+
+    @Test fun truncatedNamesAreRestored() {
+        assertEquals("Bharti Airtel", Brands.displayName("Bharti Airte"))
+        assertEquals("BHARTI AIRTEL", Brands.displayName("BHARTI AIRTE"))
+        assertEquals("Zomato", Brands.displayName("Zomato"))
+        assertEquals("Ramesh Kumar", Brands.displayName("Ramesh Kumar"))
     }
 
     @Test fun noFalseMatches() {
         assertNull(title("Visakhapatnam Stores"))
         assertNull(title("Ramesh Kumar"))
+        assertNull(title("Bharti Air"))
+        assertNull(title("Credit card"))
+        assertNull(title("Navigation Store"))
+        assertEquals("Kotak Mahindra Bank", title("AD-KOTAKB"))
         assertNull(title(""))
         assertNull(title(null))
         assertEquals("Netflix", title(null, "Netflix"))

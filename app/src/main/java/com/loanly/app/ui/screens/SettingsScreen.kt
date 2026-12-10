@@ -130,6 +130,11 @@ fun SettingsScreen(
                             )
                         }
                     }
+                    if (com.loanly.app.BuildConfig.DEBUG) {
+                        LinkRow(Lucide.Bell, Pastel.Lime, "Run the morning check now", "Debug build: sends today's reminders and recaps") {
+                            com.loanly.app.reminders.Reminders.runNow(context)
+                        }
+                    }
                     com.loanly.app.domain.AlertType.entries.forEach { t ->
                         val (icon, tint) = alertLook(t)
                         ToggleRow(icon, tint, t.label, t.blurb, t.name !in settings.mutedAlerts) { vm.setAlertOn(t, it) }
@@ -184,7 +189,7 @@ fun SettingsScreen(
                 Column(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     BrandMark(Modifier.size(44.dp))
                     Spacer(Modifier.height(6.dp))
-                    Text("EMI Track ${BuildConfig.VERSION_NAME}" + if (isPro) " · Pro" else "", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Budgee ${BuildConfig.VERSION_NAME}" + if (isPro) " · Pro" else "", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -201,7 +206,7 @@ fun SettingsScreen(
                     icons = listOf(Lucide.SunMoon, Lucide.Sun, Lucide.Moon),
                 )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    ToggleRow(Lucide.Palette, Pastel.Rose, "Wallpaper colours", "Use Material You instead of the EMI Track palette", settings.dynamicColor, vm::setDynamicColor)
+                    ToggleRow(Lucide.Palette, Pastel.Rose, "Wallpaper colours", "Use Material You instead of the Budgee palette", settings.dynamicColor, vm::setDynamicColor)
                 }
             }
         }
@@ -351,7 +356,7 @@ private fun ProfileHero(vm: AccountViewModel, summary: FinanceSummary?, onSignIn
                 val count = summary?.let { it.loans.size + it.expenses.size + it.incomes.size } ?: 0
                 Text(
                     if (count > 0) "Back up your ${Fmt.plural(count, "item")} and restore them on any phone. SMS and emails never leave this one."
-                    else "Sign in to back up and use EMI Track on any phone.",
+                    else "Sign in to back up and use Budgee on any phone.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = glass.heroMuted,
                 )

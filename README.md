@@ -1,4 +1,4 @@
-# EMI Track
+# Budgee
 
 An Android app that tracks your loans, EMIs and recurring expenses, shows where your money goes, and builds a plan to make you debt-free sooner.
 

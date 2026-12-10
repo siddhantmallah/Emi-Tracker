@@ -189,7 +189,7 @@ fun TourOverlay(state: TourState, stops: List<TourStop>, onFinish: () -> Unit) {
                 }
                 Spacer(Modifier.weight(1f))
                 Text(
-                    if (index < stops.lastIndex) "Next" else "Start using EMI Track",
+                    if (index < stops.lastIndex) "Next" else "Start using Budgee",
                     style = MaterialTheme.typography.titleSmall,
                     color = Bento.Lime,
                     modifier = Modifier

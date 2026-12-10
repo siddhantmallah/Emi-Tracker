@@ -22,7 +22,7 @@ fun LockScreen(onUnlock: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         ) {
             IconBadge(Lucide.Lock, MaterialTheme.colorScheme.primary, 88.dp)
-            Text("EMI Track is locked", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text("Budgee is locked", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(
                 "Use your fingerprint, face or screen lock to open it.",
                 style = MaterialTheme.typography.bodyMedium,

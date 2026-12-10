@@ -32,13 +32,13 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.siddhantmallah.emitrack"
+        applicationId = "com.siddhantmallah.budgee"
         minSdk = 26
         targetSdk = 36
         versionCode = 4
         versionName = "1.3.0"
         buildConfigField("boolean", "FIREBASE_CONFIGURED", hasFirebaseConfig.toString())
-        buildConfigField("String", "PRO_PRODUCT_ID", "\"emitrack_pro\"")
+        buildConfigField("String", "PRO_PRODUCT_ID", "\"budgee_pro\"")
     }
 
     signingConfigs {
@@ -65,8 +65,8 @@ android {
                 "proguard-rules.pro",
             )
             signingConfigs.findByName("release")?.let { signingConfig = it }
-            manifestPlaceholders["admobAppId"] = prop("emitrack.admobAppId", testAdmobAppId)
-            buildConfigField("String", "BANNER_AD_UNIT", "\"${prop("emitrack.bannerAdUnit", testBannerId)}\"")
+            manifestPlaceholders["admobAppId"] = prop("budgee.admobAppId", testAdmobAppId)
+            buildConfigField("String", "BANNER_AD_UNIT", "\"${prop("budgee.bannerAdUnit", testBannerId)}\"")
         }
     }
 

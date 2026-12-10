@@ -27,7 +27,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /*
- * The EMI Track mark: a lime ring, the loan running its course, with a drop pulling away from
+ * The Budgee mark: a lime ring, the loan running its course, with a drop pulling away from
  * its end, the last EMI leaving. Geometry matches the launcher icon (108-unit canvas, of which
  * the middle 72 units show).
  */
@@ -57,7 +57,7 @@ fun BrandMark(modifier: Modifier = Modifier, animate: Boolean = true, background
         modifier
             .clip(RoundedCornerShape(percent = 30))
             .background(background)
-            .semantics { contentDescription = "EMI Track" },
+            .semantics { contentDescription = "Budgee" },
     ) {
         val blur = maxWidth * 0.05f
         Canvas(Modifier.fillMaxSize().goo(blur)) {

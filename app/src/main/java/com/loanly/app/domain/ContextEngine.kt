@@ -163,7 +163,7 @@ object ContextEngine {
         } else {
             out += Nudge(
                 "no-income", "Add your income",
-                "Then EMI Track can tell you how heavy these EMIs really are.",
+                "Then Budgee can tell you how heavy these EMIs really are.",
                 Tone.TIP, null, NudgeAction.AddIncome, "Add income",
             )
         }

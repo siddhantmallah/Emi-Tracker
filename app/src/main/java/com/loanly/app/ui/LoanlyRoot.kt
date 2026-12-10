@@ -228,9 +228,9 @@ fun LoanlyRoot() {
     val barHeight = when {
         currentTab == null -> 0.dp
         useRail -> navInset + 8.dp
-        else -> 70.dp + 12.dp + 16.dp + navInset
+        else -> com.loanly.app.ui.components.NavBarHeight + 12.dp + 16.dp + navInset
     }
-    val railPadding = if (currentTab != null && useRail) startInset + 76.dp + 16.dp else 0.dp
+    val railPadding = if (currentTab != null && useRail) startInset + com.loanly.app.ui.components.NavRailWidth + 16.dp else 0.dp
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().hazeSource(haze)) {
             GlassBackdrop()

@@ -55,8 +55,6 @@ class MainActivity : FragmentActivity() {
                 locked = true
             }
         })
-        container.ads.gatherConsent(this)
-
         // A ComposeView set directly: activity-compose's setContent looks the content frame up first,
         // and that lookup crashed on one cold start on a Samsung phone.
         setContentView(ComposeView(this).apply { setContent {
@@ -90,5 +88,9 @@ class MainActivity : FragmentActivity() {
                 }
             }
         } })
+        // Ads consent starts once the window is up. The consent SDK works on a thread of its own,
+        // and starting it before setContentView raced the window's setup: an occasional crash on
+        // cold start ("Window couldn't find content container view").
+        window.decorView.post { container.ads.gatherConsent(this) }
     }
 }

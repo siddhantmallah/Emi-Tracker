@@ -30,28 +30,78 @@ import com.loanly.app.ui.theme.Bento
  * names of four letters or more, so "hdfcbk" finds HDFC but "visakhapatnam" can't find Visa.
  */
 object Brands {
-    private val cache = HashMap<String, Brand?>()
+    private class Hit(val brand: Brand, val score: Int, val fullName: String?)
 
-    fun find(vararg names: String?): Brand? = names.firstNotNullOfOrNull { n -> n?.takeIf { it.isNotBlank() }?.let(::findOne) }
+    private val cache = HashMap<String, Hit?>()
 
+    /** What banks and payment apps tack onto a brand in sender ids and UPI names. */
+    private val senderTails = setOf("b", "bk", "bnk", "bank", "in", "inb", "ind", "india", "ltd", "pay", "upi", "com", "fin", "mf", "cc", "card", "sms", "alrt", "alert")
+
+    fun find(vararg names: String?): Brand? = names.firstNotNullOfOrNull { n -> n?.takeIf { it.isNotBlank() }?.let(::findOne)?.brand }
+
+    /**
+     * The name to show for a payee: the bank's spelling, except where it cut a brand's name
+     * short, which is put back ("Bharti Airte" → "Bharti Airtel").
+     */
+    fun displayName(name: String): String = findOne(name)?.fullName ?: name
+
+    private fun words(name: String) = name.lowercase().replace(Regex("[^a-z0-9+&]+"), " ").replace("&", " & ").trim().split(' ').filter { it.isNotEmpty() }
+
+    /** The most specific brand wins: "Google One" over "Google", "HDFC Life" over "HDFC". */
     @Synchronized
-    private fun findOne(name: String): Brand? = cache.getOrPut(name) {
-        val words = name.lowercase().replace(Regex("[^a-z0-9+]+"), " ").trim().split(' ').filter { it.isNotEmpty() }
-        if (words.isEmpty()) return@getOrPut null
-        allBrands.firstOrNull { b -> b.aliases.any { matches(words, it) } }
+    private fun findOne(name: String): Hit? = cache.getOrPut(name) {
+        val w = words(name)
+        if (w.isEmpty()) return@getOrPut null
+        var best: Hit? = null
+        for (b in allBrands) for (alias in b.aliases) {
+            val m = match(w, alias) ?: continue
+            val score = alias.length
+            if (best == null || score > best.score) {
+                best = Hit(b, score, m.takeIf { it >= 0 }?.let { at -> expand(name, alias, at) })
+            }
+        }
+        best
     }
 
-    private fun matches(words: List<String>, alias: String): Boolean {
-        val parts = alias.split(' ')
+    /** Puts the alias's full last word in place of a truncated one at the end of [name]. */
+    private fun expand(name: String, alias: String, wordIndex: Int): String {
+        val full = alias.split(' ').last()
+        val parts = name.trim().split(Regex("\\s+"))
+        if (wordIndex != parts.lastIndex) return name
+        val last = parts.last()
+        val shaped = if (last.isNotEmpty() && last.all { !it.isLowerCase() }) full.uppercase() else full.replaceFirstChar { it.uppercase() }
+        return (parts.dropLast(1) + shaped).joinToString(" ")
+    }
+
+    /**
+     * Where [alias] matches [words]: null for no match, -1 for a plain match, or the index of a
+     * last word the bank cut short.
+     */
+    private fun match(words: List<String>, alias: String): Int? {
+        val parts = words(alias)
         for (i in 0..words.size - parts.size) {
+            var cut = -1
             val ok = parts.indices.all { j ->
                 val w = words[i + j]
                 val p = parts[j]
-                w == p || (j == parts.lastIndex && p.length >= 4 && w.startsWith(p) && w.length <= p.length + 4)
+                when {
+                    w == p -> true
+                    // "netflixindia", "hdfcbk": a longer word that starts with the brand.
+                    // Short names only take a sender-id tail ("hdfcbk", "kotakb"), so "cred" can't
+                    // claim "credit".
+                    j == parts.lastIndex && p.length >= 4 && w.startsWith(p) && (p.length >= 6 || w.removePrefix(p) in senderTails) -> true
+                    // Banks cut long payees short: "Bharti Airte". Only for a name's last word,
+                    // after the alias's other words matched in full.
+                    j == parts.lastIndex && parts.size > 1 && i + j == words.lastIndex && w.length >= 4 && p.startsWith(w) -> {
+                        cut = i + j
+                        true
+                    }
+                    else -> false
+                }
             }
-            if (ok) return true
+            if (ok) return cut
         }
-        return false
+        return null
     }
 }
 
@@ -60,6 +110,15 @@ object Brands {
 fun BrandLogo(brand: Brand, modifier: Modifier = Modifier, size: Dp = 44.dp) {
     val shape = RoundedCornerShape(size * 0.34f)
     val res = brand.res
+    if (res != null && brand.fill) {
+        Image(
+            painterResource(res),
+            contentDescription = brand.title,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.size(size).clip(shape),
+        )
+        return
+    }
     if (res != null) {
         Box(
             modifier.size(size).clip(shape).background(Color.White).border(1.dp, Bento.Ink.copy(alpha = 0.08f), shape),

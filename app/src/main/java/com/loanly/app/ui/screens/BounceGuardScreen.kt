@@ -233,7 +233,7 @@ fun BounceGuardScreen(
                     EmptyTile(
                         Lucide.ShieldCheck,
                         "Nothing to guard yet",
-                        "Add your loans and turn on auto-track. EMI Track reads the balance in your bank's debit alerts and warns you before an auto-debit would bounce.",
+                        "Add your loans and turn on auto-track. Budgee reads the balance in your bank's debit alerts and warns you before an auto-debit would bounce.",
                         "Back",
                         onBack,
                     )

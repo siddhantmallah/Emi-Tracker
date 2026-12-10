@@ -108,7 +108,7 @@ fun BudgetsScreen(
                     EmptyTile(
                         Lucide.Target,
                         if (autoTracking) "A month of spends first" else "Budgets need your bank messages",
-                        "Budgets are checked against the debits your bank sends by SMS. Once a month or so of spending is read, EMI Track suggests a budget for each kind of spend.",
+                        "Budgets are checked against the debits your bank sends by SMS. Once a month or so of spending is read, Budgee suggests a budget for each kind of spend.",
                         if (autoTracking) "Add one anyway" else "Turn on auto-track",
                         if (autoTracking) ({ adding = true }) else onOpenMessages,
                     )

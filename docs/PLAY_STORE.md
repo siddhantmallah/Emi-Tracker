@@ -1,12 +1,12 @@
-# Launching EMI Track
+# Launching Budgee
 
-Package name: **`com.siddhantmallah.emitrack`** (`com.loanly.app` is already taken on Play).
-Pro product ID: **`emitrack_pro`** (one-time, non-consumable).
+Package name: **`com.siddhantmallah.budgee`** (`com.loanly.app` is already taken on Play).
+Pro product ID: **`budgee_pro`** (one-time, non-consumable).
 
 ## 1. Firebase (accounts and cloud backup)
 
 1. In the Firebase console, open your project → **Add app → Android**.
-   - Package name: `com.siddhantmallah.emitrack`
+   - Package name: `com.siddhantmallah.budgee`
    - Debug SHA-1: `7D:E5:A1:74:FC:B0:99:5F:4E:5F:97:00:DC:0D:52:19:DE:EE:F5:D5`
    - Debug SHA-256: `EC:90:3B:F3:AB:7B:B4:E7:34:AA:AA:1C:E8:C9:B3:E7:12:57:B2:09:FA:A0:E1:90:18:71:17:C6:3B:AF:07:13`
    - Upload key SHA-1: `C4:1A:A3:29:FF:F8:D3:09:79:96:89:F8:76:71:1C:56:48:B8:3A:30`
@@ -20,11 +20,11 @@ Pro product ID: **`emitrack_pro`** (one-time, non-consumable).
 
 ## 2. AdMob
 
-1. Create an app in AdMob for `com.siddhantmallah.emitrack` and an **adaptive banner** ad unit.
+1. Create an app in AdMob for `com.siddhantmallah.budgee` and an **adaptive banner** ad unit.
 2. Add the live IDs to `gradle.properties` (or `~/.gradle/gradle.properties`, to keep them out of git):
    ```
-   emitrack.admobAppId=ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY
-   emitrack.bannerAdUnit=ca-app-pub-XXXXXXXXXXXXXXXX/ZZZZZZZZZZ
+   budgee.admobAppId=ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY
+   budgee.bannerAdUnit=ca-app-pub-XXXXXXXXXXXXXXXX/ZZZZZZZZZZ
    ```
    Debug builds always use Google's test IDs. Never tap live ads on your own phone.
 3. In AdMob → **Privacy & messaging**, create a **GDPR** message (and a US states message if you'll publish there). The app shows it through Google's consent SDK.
@@ -50,7 +50,7 @@ Build the bundle with `./gradlew bundleRelease` → `app/build/outputs/bundle/re
 ## 4. Play Console
 
 - **Countries**: Production → Countries/regions → add **India, United Kingdom, United States** and the **EU member states** only. The app's region setting (₹ £ $ €) defaults from the phone's country. SMS auto-tracking only understands Indian bank messages.
-- **In-app product**: Monetize → Products → In-app products → create `emitrack_pro`, set a price, and activate it.
+- **In-app product**: Monetize → Products → In-app products → create `budgee_pro`, set a price, and activate it.
 - **Privacy policy**: `https://siddhantmallah.github.io/Emi-Tracker/`, served by GitHub Pages from the `gh-pages` branch of this repo (the URL in `SettingsScreen.kt` → `PRIVACY_POLICY_URL`). When [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md) changes, update `index.html` on `gh-pages` too.
 - **Account deletion**: Play requires a web link as well as the in-app option: `https://siddhantmallah.github.io/Emi-Tracker/delete-account.html`.
 - **Permissions declaration (SMS)**: READ_SMS / RECEIVE_SMS need the declaration form.

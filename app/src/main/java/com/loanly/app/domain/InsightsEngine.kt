@@ -35,7 +35,7 @@ object InsightsEngine {
         if (income <= 0) {
             out += Insight(
                 "Add your monthly income",
-                "EMI Track needs your income to work out your savings rate, EMI burden and how fast you can close your loans.",
+                "Budgee needs your income to work out your savings rate, EMI burden and how fast you can close your loans.",
                 Severity.WARNING,
             )
         } else {

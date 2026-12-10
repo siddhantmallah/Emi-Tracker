@@ -84,7 +84,7 @@ fun OpeningAnimation(onDone: () -> Unit) {
             BrandMark(Modifier.size(120.dp))
             Spacer(Modifier.height(18.dp))
             Text(
-                "EMI Track",
+                "Budgee",
                 fontFamily = Grotesk,
                 fontWeight = FontWeight.Bold,
                 fontSize = 34.sp,
@@ -123,7 +123,7 @@ fun WelcomeScreen(onGetStarted: () -> Unit) {
         Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
             BrandMark(Modifier.size(32.dp), animate = false)
             Spacer(Modifier.width(10.dp))
-            Text("EMI Track", fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Bone)
+            Text("Budgee", fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Bone)
             Spacer(Modifier.weight(1f))
             AnimatedVisibility(!last, enter = fadeIn(), exit = fadeOut()) {
                 TextButton(onClick = onGetStarted) { Text("Skip", color = Muted) }
@@ -184,7 +184,7 @@ fun SignInScreen(vm: AccountViewModel, onBack: (() -> Unit)?, onSignedIn: () -> 
         BrandMark(Modifier.size(84.dp).popIn(0))
         Spacer(Modifier.height(28.dp))
         Text("Sign in to", fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 40.sp, lineHeight = 42.sp, letterSpacing = (-1.5).sp, color = Bone, modifier = Modifier.popIn(1))
-        Text("EMI Track", fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 40.sp, lineHeight = 44.sp, letterSpacing = (-1.5).sp, color = Bento.Lime, modifier = Modifier.popIn(1))
+        Text("Budgee", fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 40.sp, lineHeight = 44.sp, letterSpacing = (-1.5).sp, color = Bento.Lime, modifier = Modifier.popIn(1))
         Spacer(Modifier.height(24.dp))
         Column(Modifier.popIn(2), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Perk(Lucide.CloudUpload, "Your loans and spending back up to your account")

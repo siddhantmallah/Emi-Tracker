@@ -1,8 +1,8 @@
-# EMI Track – Privacy Policy
+# Budgee – Privacy Policy
 
 _Last updated: 9 December 2026_
 
-EMI Track ("the app") is published by **Siddhant Mallah, an independent developer** ("we"). This policy explains what the app collects, why, and the choices you have. Contact: open an issue at https://github.com/siddhantmallah/Emi-Tracker/issues.
+Budgee ("the app") is published by **Siddhant Mallah, an independent developer** ("we"). This policy explains what the app collects, why, and the choices you have. Contact: open an issue at https://github.com/siddhantmallah/Emi-Tracker/issues.
 
 ## What stays on your phone
 
@@ -30,7 +30,7 @@ In the EU and UK this is off until you agree to it. Elsewhere it's on by default
 
 ## Advertising
 
-The free version shows ads from **Google AdMob**. AdMob may use your device's advertising ID and collect usage data to show and measure ads, as described in Google's policy: https://policies.google.com/technologies/ads. Where required by law (for example in the EEA and UK), the app asks for your consent first, and you can change it in **Settings → Ad privacy choices**. EMI Track Pro removes all ads.
+The free version shows ads from **Google AdMob**. AdMob may use your device's advertising ID and collect usage data to show and measure ads, as described in Google's policy: https://policies.google.com/technologies/ads. Where required by law (for example in the EEA and UK), the app asks for your consent first, and you can change it in **Settings → Ad privacy choices**. Budgee Pro removes all ads.
 
 ## Purchases
 
