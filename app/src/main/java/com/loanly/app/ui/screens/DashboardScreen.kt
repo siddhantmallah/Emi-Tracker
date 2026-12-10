@@ -277,7 +277,7 @@ private fun BentoGrid(
 ) {
     // A bounce on the way goes above everything else; a calm guard sits lower down.
     val urgentGuard = guard?.worst?.level?.let { it == com.loanly.app.domain.GuardLevel.SHORT || it == com.loanly.app.domain.GuardLevel.TIGHT } == true
-    val insights = remember(s) { InsightsEngine.generate(s).filter { it.severity != Severity.GOOD } }
+    val insights = remember(s, Fmt.region) { InsightsEngine.generate(s).filter { it.severity != Severity.GOOD } }
     val dues = remember(s, messages) {
         (s.upcomingDues(30) + billsFromMessages(messages, s.today)).sortedWith(compareBy<DueItem> { it.date }.thenByDescending { it.amount })
     }

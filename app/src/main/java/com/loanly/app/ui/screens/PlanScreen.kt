@@ -70,9 +70,9 @@ fun PlanScreen(summary: FinanceSummary?, onOpenLoan: (Long) -> Unit, onNudge: (N
 
 @Composable
 private fun PlanContent(s: FinanceSummary, padding: PaddingValues, onOpenLoan: (Long) -> Unit, onNudge: (NudgeAction) -> Unit) {
-    val insights = remember(s) { InsightsEngine.generate(s) }
-    val opportunities = remember(s) { InsightsEngine.savingOpportunities(s) }
-    val best = remember(s) { ContextEngine.bestMove(s) }
+    val insights = remember(s, Fmt.region) { InsightsEngine.generate(s) }
+    val opportunities = remember(s, Fmt.region) { InsightsEngine.savingOpportunities(s) }
+    val best = remember(s, Fmt.region) { ContextEngine.bestMove(s) }
     LazyColumn(contentPadding = listPadding(padding, 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         best?.let { item { BestMove(it, s, onNudge, Modifier.popIn(0)) } }
         if (s.activeLoans.isNotEmpty()) item { PayoffLab(s, onOpenLoan, Modifier.popIn(1)) } else item { DebtFreeTile(s, Modifier.popIn(1)) }
@@ -98,7 +98,7 @@ private val GiantFigure = androidx.compose.ui.text.TextStyle(
  */
 @Composable
 private fun BestMove(n: com.loanly.app.domain.Nudge, s: FinanceSummary, onNudge: (NudgeAction) -> Unit, modifier: Modifier) {
-    val move = remember(s) { ContextEngine.prepayMove(s) }?.takeIf { n.action is NudgeAction.OpenLoan }
+    val move = remember(s, Fmt.region) { ContextEngine.prepayMove(s) }?.takeIf { n.action is NudgeAction.OpenLoan }
     BentoTile(modifier.fillMaxWidth(), color = n.tone.fill, contentColor = Bento.Ink, padding = 0.dp, onClick = n.action?.let { a -> { onNudge(a) } }) {
         Box(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(20.dp)) {

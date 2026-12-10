@@ -72,8 +72,8 @@ private fun LoansContent(
 ) {
     var sort by rememberSaveable { mutableStateOf(LoanSort.DUE) }
     var showClosed by rememberSaveable { mutableStateOf(false) }
-    val nudges = remember(s) { ContextEngine.forLoans(s) }
-    val rank = remember(s) { ContextEngine.costRank(s) }
+    val nudges = remember(s, Fmt.region) { ContextEngine.forLoans(s) }
+    val rank = remember(s, Fmt.region) { ContextEngine.costRank(s) }
     val sorted = remember(s, sort) {
         when (sort) {
             LoanSort.DUE -> s.activeLoans.sortedWith(compareBy<LoanStatus> { it.overdue.isEmpty() }.thenBy { it.nextDueDate })

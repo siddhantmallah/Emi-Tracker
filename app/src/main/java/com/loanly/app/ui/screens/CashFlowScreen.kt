@@ -108,9 +108,9 @@ private fun SpendingPage(
     onOpenSpending: () -> Unit,
 ) {
     var showEnded by rememberSaveable { mutableStateOf(false) }
-    val nudges = remember(s) { ContextEngine.forExpenses(s) }
+    val nudges = remember(s, Fmt.region) { ContextEngine.forExpenses(s) }
     val marks = remember(s) { monthMarks(s) }
-    val payday = remember(s) { ContextEngine.mainIncome(s)?.let { s.today.withDayOfMonth(minOf(it.creditDay, s.today.lengthOfMonth())) } }
+    val payday = remember(s, Fmt.region) { ContextEngine.mainIncome(s)?.let { s.today.withDayOfMonth(minOf(it.creditDay, s.today.lengthOfMonth())) } }
     LazyColumn(contentPadding = pad, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { FlowHero(s, Modifier.popIn(0)) }
         if (nudges.isNotEmpty()) item { ContextRail(nudges, onNudge, Modifier.popIn(1)) }
@@ -337,7 +337,7 @@ private fun IncomePage(
     onEdit: (Long) -> Unit,
     onNudge: (NudgeAction) -> Unit,
 ) {
-    val nudges = remember(s) { ContextEngine.forIncome(s) }
+    val nudges = remember(s, Fmt.region) { ContextEngine.forIncome(s) }
     LazyColumn(contentPadding = pad, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (s.incomes.isEmpty()) {
             item { EmptyTile(Lucide.Banknote, "Add what comes in", "Your salary and any other monthly income. It unlocks your savings rate, EMI burden and payoff plans.", "Add income", onAdd) }
