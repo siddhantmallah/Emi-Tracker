@@ -13,7 +13,7 @@ nav{font-size:14px;margin-bottom:24px}nav a{margin-right:16px}
 <body>
 <nav><a href="./">Privacy policy</a><a href="delete-account.html">Delete your account</a></nav>
 <h1>Budgee – Privacy Policy</h1>
-<p><em>Last updated: 9 December 2026</em></p>
+<p><em>Last updated: 10 December 2026</em></p>
 <p>Budgee ("the app") is published by <strong>Siddhant Mallah, an independent developer</strong> ("we"). This policy explains what the app collects, why, and the choices you have. Contact: open an issue at <a href="https://github.com/siddhantmallah/Emi-Tracker/issues">https://github.com/siddhantmallah/Emi-Tracker/issues</a>.</p>
 <h2>What stays on your phone</h2>
 <ul>
@@ -22,9 +22,14 @@ nav{font-size:14px;margin-bottom:24px}nav a{margin-right:16px}
 <li><strong>Detected messages</strong> (amount, date, lender and a short excerpt) are stored in the app's private database on your phone, so you can review and undo what the app did with them.</li>
 </ul>
 <p>You can turn these off at any time in your phone's settings.</p>
-<h2>What is stored in your account (optional)</h2>
-<p>If you create an account (Google, email and password, or phone number), we use <strong>Google Firebase Authentication</strong> to sign you in. Your loans, EMI payments, expenses and income are then stored in <strong>Google Cloud Firestore</strong> under your account, so you can restore them on another phone. Message text is never stored there.</p>
+<h2>Smart categories (AI)</h2>
+<p>To sort your spending into groups like food or travel, the app works out what unfamiliar shops are with Google's Gemini AI. On phones that have <strong>Gemini Nano</strong>, this runs entirely on your phone. On other phones, the app sends <strong>only the shop or payee name</strong> (for example "Shree Sai Traders") to <strong>Gemini through Google Firebase AI Logic</strong>. Amounts, dates, account numbers, message text and names that look like people's are never sent. The answers are stored on your phone. You can turn this off in <strong>Settings → Smart categories</strong>, which also forgets what was learned.</p>
+<h2>Your account</h2>
+<p>You sign in with your <strong>Google account</strong>, through <strong>Google Firebase Authentication</strong>. We receive your name, email address and a user ID from Google. Your loans, EMI payments, expenses and income are then stored in <strong>Google Cloud Firestore</strong> under your account, so you can restore them on another phone. Message text is never stored there.</p>
 <p>You can delete your account and its cloud data at any time in <strong>Settings → Delete account</strong>, or by following the steps at <a href="https://siddhantmallah.github.io/Emi-Tracker/delete-account.html">https://siddhantmallah.github.io/Emi-Tracker/delete-account.html</a>. We delete it within 30 days.</p>
+<h2>Usage and crash reports</h2>
+<p>To find bugs and see which features are used, the app can send anonymous usage events (for example "a loan was saved" or "the Plan screen was opened"), crash reports and performance timings to <strong>Google Firebase Analytics, Crashlytics and Performance Monitoring</strong>. These include your device model, Android version, app version, a random installation ID, your chosen region and theme. They never include amounts, lender or loan names, message text, your email or your phone number.</p>
+<p>In the EU and UK this is off until you agree to it. Elsewhere it's on by default. You can turn it off any time in <strong>Settings → Usage &amp; crash reports</strong>.</p>
 <h2>Advertising</h2>
 <p>The free version shows ads from <strong>Google AdMob</strong>. AdMob may use your device's advertising ID and collect usage data to show and measure ads, as described in Google's policy: <a href="https://policies.google.com/technologies/ads">https://policies.google.com/technologies/ads</a>. Where required by law (for example in the EEA and UK), the app asks for your consent first, and you can change it in <strong>Settings → Ad privacy choices</strong>. Budgee Pro removes all ads.</p>
 <h2>Purchases</h2>
