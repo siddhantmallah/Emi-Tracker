@@ -83,7 +83,8 @@ object Merchants {
     private const val STOP = """(?=\s+(?:on|via|ref|upi|txn|avl|using|for|from|is|has|dated|bal|with|in|a/c|thru|through)\b|[,;:(]|\.\s|\.?$)"""
 
     private val PATTERNS = listOf(
-        rx("""(?:upi|imps|neft)/(?:p2[am]/)?\d*/([a-z][a-z0-9 .&'-]{1,30}?)(?:/|$STOP)"""),
+        // "UPI/123/Netflix", "UPI/P2M/123/Netflix" and AU Bank's "UPI/DR/123/Netflix/YESB".
+        rx("""(?:upi|imps|neft)/(?:(?:dr|cr|p2[am])/)*\d*/([a-z][a-z0-9 .&'-]{1,30}?)(?:/|$STOP)"""),
         rx("""\b(?:at|@)\s+([a-z0-9][a-z0-9 .&'*_-]{1,40}?)$STOP"""),
         rx("""\b(?:paid to|trf to|sent to|transferred to|towards|to)\s+(?:vpa\s+)?([a-z0-9][a-z0-9 .&'*@_-]{1,40}?)$STOP"""),
         rx("""\binfo[:\s]+([a-z0-9][a-z0-9 .&*_/-]{2,40}?)$STOP"""),

@@ -243,6 +243,25 @@ class LoanlyRepository(private val db: LoanlyDatabase) {
      * again with improved rules. Email rows, and anything the user applied or dismissed by
      * hand, are kept: email can't be re-read, and the kept rows stop duplicates on the re-read.
      */
+    /**
+     * Spends saved before the parser learned a bank's format have no shop name. Read the saved
+     * text again with today's rules and fill in the name, and the category if it was Other.
+     * Nothing else about the row changes.
+     */
+    suspend fun backfillMerchants(): Int = db.withTransaction {
+        val zone = ZoneId.systemDefault()
+        var filled = 0
+        for (m in messageDao.spendsWithoutMerchant()) {
+            val date = Instant.ofEpochMilli(m.receivedAt).atZone(zone).toLocalDate()
+            val p = MessageParser.parse(m.sender, m.body, date) ?: continue
+            val name = p.merchant ?: continue
+            val category = if (m.category == null || m.category == ExpenseCategory.OTHER) p.category ?: m.category else m.category
+            messageDao.update(m.copy(merchant = name, category = category))
+            filled++
+        }
+        filled
+    }
+
     suspend fun forgetSmsMessages(today: LocalDate = LocalDate.now()) = db.withTransaction {
         val rows = messageDao.forgettableSms()
         rows.filter { it.state == ReviewState.APPLIED }.forEach { undo(it, today) }

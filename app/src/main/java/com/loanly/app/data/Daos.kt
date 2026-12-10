@@ -128,6 +128,9 @@ interface MessageDao {
     @Query("SELECT * FROM detected_messages WHERE id = :id")
     suspend fun get(id: Long): DetectedMessage?
 
+    @Query("SELECT * FROM detected_messages WHERE kind = 'SPEND' AND merchant IS NULL")
+    suspend fun spendsWithoutMerchant(): List<DetectedMessage>
+
     @Query("SELECT * FROM detected_messages WHERE state = 'APPLIED' ORDER BY receivedAt DESC")
     suspend fun applied(): List<DetectedMessage>
 

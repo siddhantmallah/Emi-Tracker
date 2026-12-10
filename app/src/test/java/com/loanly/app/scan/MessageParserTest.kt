@@ -130,6 +130,17 @@ class MessageParserTest {
     }
 
     @Test
+    fun auBankUpiDebitNamesThePayee() {
+        // AU Bank puts DR/ between UPI and the reference: UPI/DR/<ref>/<payee>/<payee's bank>/...
+        val p = parse("AX-AUBANK-S", "Dr INR 199.00 - AU A/c X1234 01-DEC-2026\nUPI/DR/600000000001/Netflix/YESB/12345\nBal INR 10.00\nFraud? Call 18001000000/SMS BLOCK UPI to 9000000000")!!
+        assertEquals(MessageKind.SPEND, p.kind)
+        assertEquals("Netflix", p.merchant)
+        assertEquals(ExpenseCategory.SUBSCRIPTIONS, p.category)
+        val shop = parse("AX-AUBANK-S", "Dr INR 80.00 - AU A/c X1234 02-DEC-2026\nUPI/DR/600000000002/Corner Tea Stall/PYTM/12345\nBal INR 10.00")!!
+        assertEquals("Corner Tea Stall", shop.merchant)
+    }
+
+    @Test
     fun cardSpendAtMerchant() {
         val p = parse("AD-AXISBK", "INR 1,250.00 spent on Axis Bank Card XX9988 at SWIGGY on 04-11-26. Avl Limit: INR 45,000")!!
         assertEquals(MessageKind.SPEND, p.kind)

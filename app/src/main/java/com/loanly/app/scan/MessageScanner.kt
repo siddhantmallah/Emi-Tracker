@@ -78,7 +78,10 @@ class MessageScanner(private val context: Context, private val repo: LoanlyRepos
         return now.smsAccess && !before
     }
 
-    suspend fun scan(): Int = mutex.withLock { scanLocked() }
+    suspend fun scan(): Int = mutex.withLock {
+        runCatching { repo.backfillMerchants() }
+        scanLocked()
+    }
 
     /** Undo what SMS changed and read the whole history again with the current rules. */
     suspend fun rescan(): Int = mutex.withLock {
