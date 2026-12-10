@@ -21,6 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import com.loanly.app.ui.theme.Bento
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -358,4 +360,58 @@ fun MultiLineChart(
 fun ringPoint(center: Offset, radius: Float, degrees: Float): Offset {
     val a = degrees / 180f * PI.toFloat()
     return Offset(center.x + cos(a) * radius, center.y + sin(a) * radius)
+}
+
+/**
+ * How much of income is spoken for, as one bar: each part ([parts], amount → colour) a flat
+ * block, a marker where income runs out, and anything past it hatched in coral. Grows in from
+ * the left.
+ */
+@Composable
+fun SpendMeter(
+    parts: List<Pair<Double, Color>>,
+    income: Double,
+    modifier: Modifier = Modifier,
+    track: Color = Color.White.copy(alpha = 0.07f),
+    marker: Color = Color.White,
+) {
+    val shown = parts.filter { it.first > 0 }
+    val total = shown.sumOf { it.first }
+    val reveal = rememberReveal(shown.map { it.first } + income)
+    Canvas(modifier.fillMaxWidth().height(34.dp)) {
+        val barH = 16.dp.toPx()
+        val top = (size.height - barH) / 2f
+        val scale = maxOf(total, income, 1.0)
+        val w = size.width
+        val r = CornerRadius(5.dp.toPx())
+        val gap = 3.dp.toPx()
+        val incomeX = (income / scale * w).toFloat()
+
+        drawRoundRect(track, Offset(0f, top), Size(w, barH), r)
+        var x = 0f
+        shown.forEach { (amount, color) ->
+            val full = (amount / scale * w).toFloat()
+            val segW = (full - gap).coerceAtLeast(1f)
+            val visible = (w * reveal - x).coerceIn(0f, segW)
+            if (visible > 0f) drawRoundRect(color, Offset(x, top), Size(visible, barH), r)
+            x += full
+        }
+        // Past income: hatched coral over whatever spills beyond the marker.
+        val spill = (minOf(x, w * reveal) - incomeX)
+        if (income > 0 && spill > 0f) {
+            clipRect(incomeX, top, incomeX + spill, top + barH) {
+                drawRect(Color(0xFF12130F).copy(alpha = 0.55f), Offset(incomeX, top), Size(spill, barH))
+                val step = 5.dp.toPx()
+                var hx = incomeX - barH
+                while (hx < incomeX + spill) {
+                    drawLine(Bento.Coral, Offset(hx, top + barH), Offset(hx + barH, top), 1.6.dp.toPx())
+                    hx += step
+                }
+            }
+        }
+        // Where income runs out.
+        if (income > 0 && reveal > 0.98f) {
+            drawLine(marker, Offset(incomeX, 0f), Offset(incomeX, size.height), 2.dp.toPx(), cap = StrokeCap.Round)
+        }
+    }
 }

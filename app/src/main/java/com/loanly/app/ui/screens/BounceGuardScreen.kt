@@ -1,5 +1,6 @@
 package com.loanly.app.ui.screens
 
+import com.loanly.app.ui.components.BrandOrIcon
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -321,7 +322,7 @@ private fun PlanCard(p: AccountPlan, r: BounceGuardReport, onOpenLoan: (Long) ->
     val a = p.account
     BentoTile(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerLow, padding = 18.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BlobIcon(Lucide.Landmark, p.level.fill, size = 46.dp)
+            BrandOrIcon(listOf(a?.bank), Lucide.Landmark, p.level.fill, size = 46.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(a?.label ?: "Account not known", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
@@ -539,7 +540,7 @@ private fun AccountList(r: BounceGuardReport) {
             if (i > 0) Spacer(Modifier.height(12.dp))
             val pays = loansByAccount[a.key].orEmpty().mapNotNull { r.loanNames[it] }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                BlobIcon(Lucide.Landmark, Pastel.Sky, size = 40.dp)
+                BrandOrIcon(listOf(a.bank), Lucide.Landmark, Pastel.Sky, size = 40.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(a.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold)
@@ -577,7 +578,7 @@ fun PaysFromTile(r: BounceGuardReport, loanId: Long, onChoose: (Long, String?) -
     Box(modifier.fillMaxWidth()) {
         BentoTile(Modifier.fillMaxWidth(), onClick = { menu = true }, onClickLabel = "Choose the account", padding = 16.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                BlobIcon(Lucide.Landmark, p?.level?.fill ?: Pastel.Sand, size = 44.dp)
+                BrandOrIcon(listOf(a?.bank), Lucide.Landmark, p?.level?.fill ?: Pastel.Sand, size = 44.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Pays from", style = MaterialTheme.typography.labelMedium, color = muted)

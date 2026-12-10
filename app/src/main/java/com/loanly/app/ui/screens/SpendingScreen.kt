@@ -1,5 +1,6 @@
 package com.loanly.app.ui.screens
 
+import com.loanly.app.ui.components.BrandOrIcon
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -294,7 +295,7 @@ private fun HabitCard(h: Habit) {
         Box {
             Column(Modifier.padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    BlobIcon(h.group.icon, Color.White.copy(alpha = 0.6f), size = 38.dp)
+                    BrandOrIcon(listOf(h.payee), h.group.icon, Color.White.copy(alpha = 0.6f), size = 38.dp)
                     Spacer(Modifier.weight(1f))
                     Text(
                         String.format(Locale.ENGLISH, "%.1f× a week", h.perWeek),
@@ -505,8 +506,13 @@ private fun PayeeList(list: List<PayeeTotal>) {
         list.forEachIndexed { i, p ->
             if (i > 0) Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(36.dp).clip(CircleShape).background(p.group.tint), contentAlignment = Alignment.Center) {
-                    Text(p.payee.take(1), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black, color = Bento.Ink)
+                val brand = remember(p.payee) { com.loanly.app.ui.components.Brands.find(p.payee) }
+                if (brand != null) {
+                    com.loanly.app.ui.components.BrandLogo(brand, size = 36.dp)
+                } else {
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(p.group.tint), contentAlignment = Alignment.Center) {
+                        Text(p.payee.take(1), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black, color = Bento.Ink)
+                    }
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -530,7 +536,7 @@ private fun BiggestList(list: List<SpendTxn>) {
         list.forEachIndexed { i, t ->
             if (i > 0) Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                BlobIcon(t.group.icon, t.group.tint, size = 36.dp)
+                BrandOrIcon(listOf(t.payee), t.group.icon, t.group.tint, size = 36.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(t.payee ?: t.group.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)

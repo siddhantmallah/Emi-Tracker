@@ -2,6 +2,7 @@
 
 package com.loanly.app.ui.screens
 
+import com.loanly.app.ui.components.BrandOrIcon
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -185,7 +186,7 @@ fun LoanCard(l: LoanStatus, s: FinanceSummary, costRank: Int?, modifier: Modifie
     val days = l.nextDueDate?.let { ChronoUnit.DAYS.between(s.today, it) }
     BentoTile(modifier.fillMaxWidth(), onClick = onClick, onClickLabel = "Open ${loan.name}", padding = 18.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BlobIcon(loan.type.icon, loan.type.tint, size = 48.dp)
+            BrandOrIcon(listOf(loan.lender, loan.name), loan.type.icon, loan.type.tint, size = 48.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(loan.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -281,7 +282,7 @@ fun StatusChip(icon: androidx.compose.ui.graphics.vector.ImageVector, text: Stri
 private fun ClosedLoanRow(l: LoanStatus, onClick: () -> Unit) {
     BentoTile(Modifier.fillMaxWidth(), onClick = onClick, padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BlobIcon(l.loan.type.icon, l.loan.type.tint, size = 38.dp)
+            BrandOrIcon(listOf(l.loan.lender, l.loan.name), l.loan.type.icon, l.loan.type.tint, size = 38.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(l.loan.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)

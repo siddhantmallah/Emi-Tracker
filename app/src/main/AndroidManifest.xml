@@ -62,6 +62,10 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name=".reminders.MarkPaidReceiver"
+            android:exported="false" />
+
         <!-- Reads bank emails from mail-app notifications once the user grants notification access. -->
         <service
             android:name=".scan.EmailNotificationListener"

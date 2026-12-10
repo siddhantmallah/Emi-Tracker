@@ -2,6 +2,10 @@
 
 package com.loanly.app.ui.components
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -76,11 +80,16 @@ fun LoanlyScaffold(
     onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
+    maxWidth: Dp = ReadableWidth,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val haze = remember { HazeState() }
+    val rail = if (onBack == null) LocalRailPadding.current else 0.dp
+    // On wide windows the page is a centred column; the backdrop behind it is the root's.
+    Box(Modifier.fillMaxSize().padding(start = rail), contentAlignment = Alignment.TopCenter) {
     val bottomBar = if (onBack == null) LocalBottomBarPadding.current else 0.dp
     Scaffold(
+        modifier = Modifier.widthIn(max = maxWidth).fillMaxSize(),
         topBar = {
             TopAppBar(
                 title = {
@@ -113,6 +122,7 @@ fun LoanlyScaffold(
     ) { inner ->
         val padding = PaddingValues(top = inner.calculateTopPadding(), bottom = inner.calculateBottomPadding() + bottomBar)
         Box(Modifier.fillMaxSize().hazeSource(haze)) { content(padding) }
+    }
     }
 }
 

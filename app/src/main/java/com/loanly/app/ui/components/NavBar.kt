@@ -165,3 +165,60 @@ fun HeaderAddButton(actions: List<GooAction>, contentDescription: String) {
         }
     }
 }
+
+/**
+ * The same bar stood on its side, for wide windows: unfolded foldables, tablets and phones
+ * turned sideways. The lime pill slides between the tabs just as it does on the bottom bar.
+ */
+@Composable
+fun NeonNavRail(tabs: List<NavTab>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val haptics = LocalHapticFeedback.current
+    val shape = RoundedCornerShape(28.dp)
+    val slot = 72.dp
+    Box(
+        modifier
+            .width(76.dp)
+            .shadow(24.dp, shape, ambientColor = Color.Black.copy(alpha = 0.5f), spotColor = Color.Black.copy(alpha = 0.5f))
+            .clip(shape)
+            .background(Brush.horizontalGradient(listOf(Color(0xFF22231E), Color(0xFF161713))))
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.03f))), shape)
+            .padding(vertical = 8.dp),
+    ) {
+        val y by animateDpAsState(slot * selected + 10.dp, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow), label = "pill")
+        Box(
+            Modifier
+                .offset(x = 13.dp, y = y)
+                .size(50.dp, 30.dp)
+                .clip(RoundedCornerShape(15.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFFD6FF4D), Bento.Lime))),
+        )
+        Column {
+            tabs.forEachIndexed { i, tab ->
+                val on = i == selected
+                val icon by animateColorAsState(if (on) Bento.Ink else Color(0xFF9FA097), label = "icon")
+                val label by animateColorAsState(if (on) Bento.Lime else Color(0xFF8A8B83), label = "label")
+                val interaction = remember { MutableInteractionSource() }
+                Column(
+                    Modifier
+                        .width(76.dp)
+                        .height(slot)
+                        .tourTarget("tab_$i")
+                        .clickable(interaction, indication = null, role = Role.Tab, onClickLabel = tab.label) {
+                            if (!on) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            onSelect(i)
+                        }
+                        .semantics {
+                            contentDescription = tab.label
+                            this.selected = on
+                        },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Spacer(Modifier.height(14.dp))
+                    Icon(tab.icon, contentDescription = null, tint = icon, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.height(12.dp))
+                    Text(tab.label, color = label, style = MaterialTheme.typography.labelSmall, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                }
+            }
+        }
+    }
+}

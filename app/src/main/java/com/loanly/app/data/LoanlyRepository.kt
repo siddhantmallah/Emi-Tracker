@@ -171,13 +171,18 @@ class LoanlyRepository(private val db: LoanlyDatabase) {
      * Parsing (the slow part) happens outside any transaction; matching and writing go in small
      * batches so a tick from the UI never waits for a whole inbox scan.
      */
-    suspend fun ingest(messages: List<IncomingMessage>, today: LocalDate = LocalDate.now()): Int {
+    suspend fun ingest(
+        messages: List<IncomingMessage>,
+        today: LocalDate = LocalDate.now(),
+        /** Collects each stored row, as it ended up after any change it made. */
+        added: MutableList<DetectedMessage>? = null,
+    ): Int {
         val zone = ZoneId.systemDefault()
         val parsed = messages.sortedBy { it.receivedAt }.mapNotNull { m ->
             val date = Instant.ofEpochMilli(m.receivedAt).atZone(zone).toLocalDate()
             MessageParser.parse(m.sender, m.body, date)?.let { Triple(m, date, it) }
         }
-        var added = 0
+        var count = 0
         parsed.chunked(BATCH).forEach { batch ->
             db.withTransaction {
                 var loans = loanStatuses(today)
@@ -190,14 +195,20 @@ class LoanlyRepository(private val db: LoanlyDatabase) {
                     val row = p.toRow(m, decision.state, decision.loanId, decision.note, fingerprint(m, date))
                     val id = messageDao.insert(row)
                     if (id == -1L) continue
-                    added++
-                    val action = decision.action ?: continue
-                    messageDao.update(execute(row.copy(id = id), action, today))
+                    count++
+                    val action = decision.action
+                    if (action == null) {
+                        added?.add(row.copy(id = id))
+                        continue
+                    }
+                    val done = execute(row.copy(id = id), action, today)
+                    messageDao.update(done)
+                    added?.add(done)
                     loans = loanStatuses(today)
                 }
             }
         }
-        return added
+        return count
     }
 
     private fun fingerprint(m: IncomingMessage, day: LocalDate) =

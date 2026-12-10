@@ -119,6 +119,24 @@ fun SettingsScreen(
                 }
             }
             item {
+                Group("Notifications", Modifier.popIn(3)) {
+                    val notifyOk = android.os.Build.VERSION.SDK_INT < 33 ||
+                        androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    if (!notifyOk) {
+                        LinkRow(Lucide.Bell, Pastel.Peach, "Notifications are off", "Turn them on in system settings") {
+                            context.startActivity(
+                                android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName),
+                            )
+                        }
+                    }
+                    com.loanly.app.domain.AlertType.entries.forEach { t ->
+                        val (icon, tint) = alertLook(t)
+                        ToggleRow(icon, tint, t.label, t.blurb, t.name !in settings.mutedAlerts) { vm.setAlertOn(t, it) }
+                    }
+                }
+            }
+            item {
                 Group("Privacy", Modifier.popIn(3)) {
                     val learnedCount = settings.learnedGroups.count { it.value != "OTHER" }
                     ToggleRow(
@@ -451,6 +469,17 @@ private fun LinkRow(icon: ImageVector, tint: Color, title: String, subtitle: Str
         }
         Icon(Lucide.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+@Composable
+private fun alertLook(t: com.loanly.app.domain.AlertType): Pair<ImageVector, Color> = when (t) {
+    com.loanly.app.domain.AlertType.DUES -> Lucide.CalendarClock to Pastel.Sky
+    com.loanly.app.domain.AlertType.BOUNCE -> Lucide.TriangleAlert to Pastel.Peach
+    com.loanly.app.domain.AlertType.LOAN_EVENTS -> Lucide.Landmark to Pastel.Lavender
+    com.loanly.app.domain.AlertType.BUDGETS -> Lucide.PiggyBank to Pastel.Butter
+    com.loanly.app.domain.AlertType.SPENDING -> Lucide.Zap to Pastel.Rose
+    com.loanly.app.domain.AlertType.INCOME -> Lucide.Wallet to Pastel.Mint
+    com.loanly.app.domain.AlertType.DIGEST -> Lucide.Calendar to Pastel.Sand
 }
 
 @Composable

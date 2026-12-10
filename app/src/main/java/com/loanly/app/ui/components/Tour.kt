@@ -1,5 +1,8 @@
 package com.loanly.app.ui.components
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -60,6 +63,18 @@ import com.loanly.app.ui.theme.Bento
 /** Where each part of the screen the tour points at sits, by key. */
 class TourState {
     val targets = mutableStateMapOf<String, Rect>()
+    /** The live layout of each target, so the tour can re-measure as tiles animate or move. */
+    internal val coords = HashMap<String, LayoutCoordinates>()
+
+    /** Reads every target's current place on screen; cheap enough to run each frame of the tour. */
+    internal fun refresh() {
+        coords.forEach { (k, c) ->
+            if (c.isAttached) {
+                val r = c.boundsInRoot()
+                if (targets[k] != r) targets[k] = r
+            }
+        }
+    }
 }
 
 val LocalTour = staticCompositionLocalOf<TourState?> { null }
@@ -67,7 +82,10 @@ val LocalTour = staticCompositionLocalOf<TourState?> { null }
 /** Lets the tour find this element under [key]. Does nothing when no tour is set up. */
 fun Modifier.tourTarget(key: String): Modifier = composed {
     val tour = LocalTour.current
-    if (tour == null) this else onGloballyPositioned { tour.targets[key] = it.boundsInRoot() }
+    if (tour == null) this else onGloballyPositioned {
+        tour.coords[key] = it
+        tour.targets[key] = it.boundsInRoot()
+    }
 }
 
 data class TourStop(val key: String, val title: String, val body: String)
@@ -81,6 +99,13 @@ data class TourStop(val key: String, val title: String, val body: String)
 fun TourOverlay(state: TourState, stops: List<TourStop>, onFinish: () -> Unit) {
     var index by remember { mutableIntStateOf(0) }
     val stop = stops[index]
+    // Tiles pop in and data can push them down after the tour starts: keep the window on them.
+    LaunchedEffect(state) {
+        while (true) {
+            withFrameNanos { }
+            state.refresh()
+        }
+    }
     val target = state.targets[stop.key]
     val density = LocalDensity.current
     val pad = with(density) { 8.dp.toPx() }

@@ -1,5 +1,7 @@
 package com.loanly.app.scan
 
+import kotlinx.coroutines.flow.first
+import com.loanly.app.data.DetectedMessage
 import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -92,8 +94,12 @@ class MessageScanner(private val context: Context, private val repo: LoanlyRepos
         result
     }
 
-    suspend fun ingestOne(source: MessageSource, sender: String, body: String, receivedAt: Long): Int =
-        mutex.withLock { repo.ingest(listOf(IncomingMessage(source, sender, body, receivedAt))) }
+    suspend fun ingestOne(source: MessageSource, sender: String, body: String, receivedAt: Long): List<DetectedMessage> =
+        mutex.withLock {
+            val rows = mutableListOf<DetectedMessage>()
+            repo.ingest(listOf(IncomingMessage(source, sender, body, receivedAt)), added = rows)
+            rows
+        }
 
     private fun resetPosition() {
         prefs.edit { clear() }
@@ -165,8 +171,19 @@ class MessageWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         val source = inputData.getString(KEY_SOURCE)?.let { name -> MessageSource.entries.firstOrNull { it.name == name } }
             ?: MessageSource.SMS
         return try {
-            (applicationContext as LoanlyApp).container.scanner
-                .ingestOne(source, inputData.getString(KEY_SENDER).orEmpty(), body, inputData.getLong(KEY_AT, System.currentTimeMillis()))
+            val c = (applicationContext as LoanlyApp).container
+            val at = inputData.getLong(KEY_AT, System.currentTimeMillis())
+            val rows = c.scanner.ingestOne(source, inputData.getString(KEY_SENDER).orEmpty(), body, at)
+            // Only news: a message more than a day old (a late email, say) isn't worth a buzz.
+            if (rows.isNotEmpty() && System.currentTimeMillis() - at < java.util.concurrent.TimeUnit.DAYS.toMillis(1)) {
+                runCatching {
+                    val today = java.time.LocalDate.now()
+                    val summary = c.repository.summary(today)
+                    val history = c.repository.messages.first().filter { r -> rows.none { it.id == r.id } }
+                    val alerts = rows.mapNotNull { com.loanly.app.domain.NotifyRules.forMessage(it, history, summary) }
+                    com.loanly.app.reminders.Notifier.post(applicationContext, alerts)
+                }
+            }
             // A new debit may have pushed a budget over a line.
             runCatching { com.loanly.app.reminders.BudgetAlerts.check(applicationContext) }
             Result.success()

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bank logo, converted from praveenpuglia/indian-banks. The mark belongs to the bank. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="39.1242dp" android:viewportWidth="14.98" android:viewportHeight="12.21">
+    <group android:translateX="-104.68" android:translateY="-0.92">
+        <group android:scaleX="0.35278" android:scaleY="-0.35278" android:translateX="114.91" android:translateY="1.249">
+            <path android:fillColor="#00ADEF" android:pathData="m0 0 12.871-23.718c1.548-2.557-.061-5.18-2.998-4.721-.927.146-6.899.964-14.446 1.975l2.153 2.906L7.8-24.677c.847-.101 1.241.145.754 1.062 0 0-9.625 19.385-9.719 19.609-.324.602-.682.408-.975-.133 0 0-9.454-17.168-9.578-17.388-.35-.673-.214-1.005.797-1.103l3.715-.406-2.14-2.642-4.851.765c-1.212.157-1.607.922-.94 2.173.502.944 11.787 21.541 11.787 21.541.225.394.417.697.646 1.103C-2.031 1.087-.809 1.405 0 0" />
+        </group>
+        <group android:scaleX="0.35278" android:scaleY="-0.35278" android:translateX="105.062" android:translateY="7.669">
+            <path android:fillColor="#FABC09" android:pathData="m0 0 16.892 2.978-1.44-2.62-11.66-1.957c-.595-.134-.542-.4-.165-.649 0 0 10.17-7.03 11.154-7.677.792-.536 1.217-.753 1.883.101 0 0 8.261 10.132 8.691 10.814.628.844.91 1.179-.099 1.002l-5.734-.958 1.469 2.651 7.691 1.4c1.755.295 2.452-.925 1.592-2.218-.738-1.055-12.926-17.455-12.926-17.455-.788-1.154-1.381-1.107-2.305-.295C13.904-13.936-.515-1.984-.515-1.984-1.461-1.201-1.162-.214 0 0" />
+        </group>
+    </group>
+</vector>

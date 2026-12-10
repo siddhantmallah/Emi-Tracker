@@ -1,5 +1,12 @@
 package com.loanly.app.ui
 
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.calculateStartPadding
+import com.loanly.app.ui.components.NeonNavRail
+import com.loanly.app.ui.components.LocalRailPadding
+import com.loanly.app.ui.components.isShortWindow
+import com.loanly.app.ui.components.WidthClass
+import com.loanly.app.ui.components.widthClass
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -81,6 +88,11 @@ import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
+
+/** A screen a notification asked to open, waiting for the app to be ready. */
+object DeepLink {
+    val route = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+}
 
 object Routes {
     const val DASHBOARD = "dashboard"
@@ -186,6 +198,15 @@ fun LoanlyRoot() {
     }
 
     RequestNotificationPermission()
+    // A tapped notification: go to the screen it's about (tabs switch, others open on top).
+    val link by DeepLink.route.collectAsStateWithLifecycle()
+    LaunchedEffect(link, backStack != null) {
+        val r = link ?: return@LaunchedEffect
+        if (backStack == null) return@LaunchedEffect
+        DeepLink.route.value = null
+        val tab = TopTab.entries.firstOrNull { it.route == r }
+        runCatching { if (tab != null) nav.navigateToTab(r) else nav.navigate(r) { launchSingleTop = true } }
+    }
     // Each time the app comes to the foreground: read new SMS, notice permission changes made
     // in system settings, and pick up data another phone saved to the account.
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
@@ -202,19 +223,36 @@ fun LoanlyRoot() {
     }
 
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val barHeight = if (currentTab != null) 70.dp + 12.dp + 16.dp + navInset else 0.dp
+    val useRail = widthClass() != WidthClass.COMPACT || isShortWindow()
+    val startInset = WindowInsets.safeDrawing.asPaddingValues().calculateStartPadding(androidx.compose.ui.unit.LayoutDirection.Ltr)
+    val barHeight = when {
+        currentTab == null -> 0.dp
+        useRail -> navInset + 8.dp
+        else -> 70.dp + 12.dp + 16.dp + navInset
+    }
+    val railPadding = if (currentTab != null && useRail) startInset + 76.dp + 16.dp else 0.dp
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().hazeSource(haze)) {
             GlassBackdrop()
             CompositionLocalProvider(
                 LocalBottomBarPadding provides barHeight,
+                LocalRailPadding provides railPadding,
                 LocalContentColor provides MaterialTheme.colorScheme.onBackground,
                 LocalTour provides tour,
             ) {
                 LoanlyNavHost(nav, vm, account, Modifier.fillMaxSize())
             }
         }
-        if (currentTab != null) {
+        if (currentTab != null && useRail) {
+            CompositionLocalProvider(LocalTour provides tour) {
+                NeonNavRail(
+                    tabs = TopTab.entries.map { NavTab(it.label, it.icon) },
+                    selected = TopTab.entries.indexOf(currentTab),
+                    onSelect = { nav.navigateToTab(TopTab.entries[it].route) },
+                    modifier = Modifier.align(Alignment.CenterStart).padding(start = startInset + 12.dp),
+                )
+            }
+        } else if (currentTab != null) {
             // Content fades out under the floating bar instead of being cut off.
             val bg = MaterialTheme.colorScheme.background
             Box(

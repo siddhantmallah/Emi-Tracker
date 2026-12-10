@@ -2,6 +2,7 @@
 
 package com.loanly.app.ui.screens
 
+import com.loanly.app.ui.components.BrandOrIcon
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -333,7 +334,7 @@ private fun EmailCard(enabled: Boolean, onAllow: () -> Unit) {
 @Composable
 private fun MessageHeader(m: DetectedMessage) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconBadge(m.kind.icon, m.kind.tint, 36.dp)
+        BrandOrIcon(listOf(m.lender, m.sender), m.kind.icon, m.kind.tint.copy(alpha = 0.16f), size = 36.dp, tint = m.kind.tint)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(

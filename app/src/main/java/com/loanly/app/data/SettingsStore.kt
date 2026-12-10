@@ -46,6 +46,10 @@ data class AppSettings(
     val smartCategories: Boolean = true,
     /** Lower-cased payee → SpendGroup name, as learned by the LLM ("OTHER" = asked, no answer). */
     val learnedGroups: Map<String, String> = emptyMap(),
+    /** AlertType names the user switched off. */
+    val mutedAlerts: Set<String> = emptySet(),
+    /** Keys of notifications already sent, newest last, so each piece of news is sent once. */
+    val alertsSent: Set<String> = emptySet(),
 )
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings")
@@ -69,6 +73,8 @@ class SettingsStore(private val context: Context) {
         val tourDone = booleanPreferencesKey("tour_done")
         val smartCategories = booleanPreferencesKey("smart_categories")
         val learnedGroups = stringPreferencesKey("learned_groups_v2")
+        val mutedAlerts = stringPreferencesKey("muted_alerts")
+        val alertsSent = stringPreferencesKey("alerts_sent")
     }
 
     private fun decodeBudgets(raw: String?): Map<String, Double> = raw.orEmpty().lines().mapNotNull { line ->
@@ -106,6 +112,8 @@ class SettingsStore(private val context: Context) {
             tourDone = p[Keys.tourDone] ?: false,
             smartCategories = p[Keys.smartCategories] ?: true,
             learnedGroups = decodeLearned(p[Keys.learnedGroups]),
+            mutedAlerts = decodeIds(p[Keys.mutedAlerts]),
+            alertsSent = decodeIds(p[Keys.alertsSent]),
         )
     }
 
@@ -125,6 +133,21 @@ class SettingsStore(private val context: Context) {
         context.settingsDataStore.edit { p ->
             val m = decodeLearned(p[Keys.learnedGroups]) + learned
             p[Keys.learnedGroups] = m.entries.joinToString("\n") { "${it.key}\t${it.value}" }
+        }
+    }
+
+    suspend fun setAlertMuted(type: String, muted: Boolean) {
+        context.settingsDataStore.edit { p ->
+            val m = decodeIds(p[Keys.mutedAlerts]).let { if (muted) it + type else it - type }
+            p[Keys.mutedAlerts] = m.joinToString("\n")
+        }
+    }
+
+    /** Keeps the last 400 keys: enough for months of news, small enough to read every time. */
+    suspend fun markAlertsSent(keys: List<String>) {
+        context.settingsDataStore.edit { p ->
+            val all = (p[Keys.alertsSent].orEmpty().lines().filter { it.isNotBlank() } + keys).distinct().takeLast(400)
+            p[Keys.alertsSent] = all.joinToString("\n")
         }
     }
 

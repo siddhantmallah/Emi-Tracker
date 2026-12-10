@@ -2,6 +2,7 @@
 
 package com.loanly.app.ui.screens
 
+import com.loanly.app.ui.components.BrandOrIcon
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -287,7 +288,7 @@ private fun ExpenseRow(status: ExpenseStatus, s: FinanceSummary, modifier: Modif
     val days = status.nextDueDate?.let { ChronoUnit.DAYS.between(s.today, it) }
     BentoTile(modifier.fillMaxWidth(), onClick = onClick, onClickLabel = "Edit ${e.name}", padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BlobIcon(e.category.icon, e.category.tint, size = 46.dp)
+            BrandOrIcon(listOf(e.name), e.category.icon, e.category.tint, size = 46.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(e.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

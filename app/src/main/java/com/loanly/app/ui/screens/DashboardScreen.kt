@@ -2,6 +2,14 @@
 
 package com.loanly.app.ui.screens
 
+import com.loanly.app.ui.components.SpendMeter
+import androidx.compose.foundation.layout.widthIn
+import com.loanly.app.ui.components.LocalRailPadding
+import com.loanly.app.ui.components.Panes
+import com.loanly.app.ui.components.ReadableWidth
+import com.loanly.app.ui.components.WideWidth
+import com.loanly.app.ui.components.WidthClass
+import com.loanly.app.ui.components.widthClass
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -81,12 +89,19 @@ fun DashboardScreen(
     onAnswerAnalytics: (Boolean) -> Unit,
 ) {
     val bottomBar = LocalBottomBarPadding.current
-    Box(Modifier.fillMaxSize()) {
+    val wide = widthClass() == WidthClass.EXPANDED
+    Box(Modifier.fillMaxSize().padding(start = LocalRailPadding.current)) {
+    // The whole width scrolls; the tiles sit in a centred column (two side by side when wide).
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .windowInsetsPadding(WindowInsets.statusBars)
+            .windowInsetsPadding(WindowInsets.statusBars),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+    Column(
+        Modifier
+            .widthIn(max = if (wide) WideWidth else ReadableWidth)
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomBar + 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -98,9 +113,10 @@ fun DashboardScreen(
             else -> BentoGrid(
                 summary, onAddIncome, onAddLoan, onOpenLoan, onOpenExpense, onOpenPlan, onOpenCashFlow,
                 onOpenMessages, onTickDue, autoTracking, messages, region, spend, onOpenSpending, guard, onOpenGuard,
-                budgets, onOpenBudgets,
+                budgets, onOpenBudgets, wide,
             )
         }
+    }
     }
     // Keeps the clock and battery readable while tiles scroll under them.
     Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(MaterialTheme.colorScheme.background))
@@ -257,6 +273,7 @@ private fun BentoGrid(
     onOpenGuard: () -> Unit,
     budgets: com.loanly.app.domain.BudgetReport?,
     onOpenBudgets: () -> Unit,
+    wide: Boolean = false,
 ) {
     // A bounce on the way goes above everything else; a calm guard sits lower down.
     val urgentGuard = guard?.worst?.level?.let { it == com.loanly.app.domain.GuardLevel.SHORT || it == com.loanly.app.domain.GuardLevel.TIGHT } == true
@@ -266,6 +283,7 @@ private fun BentoGrid(
     }
     val reviewCount = remember(messages) { messages.count { it.state == ReviewState.NEW } }
 
+    Panes(wide, left = {
     if (s.overdueEmis > 0) OverdueTile(s, Modifier.popIn(1), onOpenPlan)
     if (urgentGuard) GuardHomeTile(guard!!, onOpenGuard, Modifier.popIn(1))
     HeroTile(s, Modifier.popIn(1).tourTarget("home_hero"), onOpenCashFlow)
@@ -293,6 +311,7 @@ private fun BentoGrid(
         }
     }
     if (!urgentGuard && guard != null && guard.plans.isNotEmpty()) GuardHomeTile(guard, onOpenGuard, Modifier.popIn(5))
+    }, right = {
     if (s.activeLoans.isNotEmpty()) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MiniStat("Interest left", Fmt.compact(s.totalRemainingInterest), Modifier.weight(1f).fillMaxHeight().popIn(6), FlowColors.Emi) {
@@ -316,6 +335,7 @@ private fun BentoGrid(
         SectionTitle("More insights", actionLabel = "See all", onAction = onOpenPlan)
         insights.drop(1).take(2).forEach { InsightCard(it, compact = true) }
     }
+    })
     BannerAd()
 }
 
@@ -324,41 +344,34 @@ private fun HeroTile(s: FinanceSummary, modifier: Modifier, onOpen: () -> Unit) 
     val g = LocalGlass.current
     val month = s.today.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)
     BentoTile(modifier.fillMaxWidth(), color = g.heroColor, contentColor = g.onHero, onClick = onOpen, onClickLabel = "Open cash flow", padding = 20.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Free cash · $month", style = MaterialTheme.typography.labelLarge, color = g.heroMuted)
-                Spacer(Modifier.height(4.dp))
-                CountUpText(s.freeCash, Fmt::money, HeroNumber, color = if (s.freeCash >= 0) g.heroAccent else FlowColors.Emi)
-                if (s.monthlyIncome > 0) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "${Fmt.pct(s.totalOutflow / s.monthlyIncome)} of income is committed",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = g.heroMuted,
-                    )
-                }
-            }
-            Spacer(Modifier.width(12.dp))
-            DonutRing(
+        Text("Free cash · $month", style = MaterialTheme.typography.labelLarge, color = g.heroMuted)
+        Spacer(Modifier.height(4.dp))
+        CountUpText(s.freeCash, Fmt::money, HeroNumber, color = if (s.freeCash >= 0) g.heroAccent else FlowColors.Emi)
+        if (s.monthlyIncome > 0) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "${Fmt.pct(s.totalOutflow / s.monthlyIncome)} of income is committed",
+                style = MaterialTheme.typography.labelMedium,
+                color = g.heroMuted,
+            )
+            Spacer(Modifier.height(14.dp))
+            SpendMeter(
                 listOf(
                     s.totalEmi to FlowColors.Emi,
                     s.needs to FlowColors.Needs,
                     s.wants to FlowColors.Wants,
                     s.savingContributions to FlowColors.Savings,
-                    s.freeCash.coerceAtLeast(0.0) to Bento.Lime,
                 ),
-                Modifier.size(96.dp),
-                stroke = 9.dp,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        Fmt.pct(s.savingsRate),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (s.savingsRate < 0) FlowColors.Emi else g.heroAccent,
-                    )
-                    Text("saved", style = MaterialTheme.typography.labelSmall, color = g.heroMuted)
-                }
+                income = s.monthlyIncome,
+                marker = g.onHero,
+            )
+            Row(Modifier.fillMaxWidth()) {
+                Text("${Fmt.compact(s.totalOutflow)} going out", style = MaterialTheme.typography.labelSmall, color = g.heroMuted, modifier = Modifier.weight(1f))
+                Text(
+                    if (s.freeCash < 0) "${Fmt.compact(-s.freeCash)} past your income" else "${Fmt.compact(s.freeCash)} to spare",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (s.freeCash < 0) FlowColors.Emi else g.heroAccent,
+                )
             }
         }
         Spacer(Modifier.height(16.dp))

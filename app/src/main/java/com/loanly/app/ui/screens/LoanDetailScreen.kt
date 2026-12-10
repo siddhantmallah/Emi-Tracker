@@ -2,6 +2,7 @@
 
 package com.loanly.app.ui.screens
 
+import com.loanly.app.ui.components.BrandOrIcon
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -113,7 +114,7 @@ private fun LoanHeader(s: LoanStatus) {
     AppCard(containerColor = MaterialTheme.colorScheme.primaryContainer) {
         val onColor = MaterialTheme.colorScheme.onPrimaryContainer
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(loan.type.icon, onColor)
+            BrandOrIcon(listOf(loan.lender, loan.name), loan.type.icon, onColor.copy(alpha = 0.12f), size = 40.dp, tint = onColor)
             Spacer(Modifier.width(12.dp))
             Column {
                 Text(loan.type.label, style = MaterialTheme.typography.labelMedium, color = onColor)

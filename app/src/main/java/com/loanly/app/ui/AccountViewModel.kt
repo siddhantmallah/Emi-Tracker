@@ -65,6 +65,10 @@ class AccountViewModel(private val c: AppContainer) : ViewModel() {
     fun setAutoSync(on: Boolean) = viewModelScope.launch { c.settings.setAutoSync(on) }
     fun setTourDone(done: Boolean) = viewModelScope.launch { c.settings.setTourDone(done) }
     val ai = c.learner.status
+    fun setAlertOn(type: com.loanly.app.domain.AlertType, on: Boolean) = viewModelScope.launch {
+        c.settings.setAlertMuted(type.name, !on)
+    }
+
     fun setSmartCategories(on: Boolean) = viewModelScope.launch {
         c.settings.setSmartCategories(on)
         if (!on) c.settings.clearLearnedGroups()

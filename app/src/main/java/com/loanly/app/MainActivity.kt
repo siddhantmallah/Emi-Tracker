@@ -36,8 +36,19 @@ class MainActivity : FragmentActivity() {
     /** Locked on every cold start and whenever the app goes to the background, if app lock is on. */
     private var locked by mutableStateOf(true)
 
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        takeRoute(intent)
+    }
+
+    private fun takeRoute(intent: android.content.Intent?) {
+        intent?.getStringExtra(com.loanly.app.reminders.Notifier.EXTRA_ROUTE)?.let { com.loanly.app.ui.DeepLink.route.value = it }
+        intent?.removeExtra(com.loanly.app.reminders.Notifier.EXTRA_ROUTE)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) takeRoute(intent)
         val container = (application as LoanlyApp).container
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStop(owner: LifecycleOwner) {

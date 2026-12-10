@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bank logo, converted from praveenpuglia/indian-banks. The mark belongs to the bank. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="41.6046dp" android:viewportWidth="81.629" android:viewportHeight="70.753">
+    <group android:scaleX="1.25" android:scaleY="-1.25" android:translateX="-108.521" android:translateY="230.868">
+        <group android:translateX="152.12" android:translateY="128.092">
+            <path android:fillColor="#800000" android:pathData="M0 0h-20.312l-12.333 21.507h20.309z" />
+        </group>
+        <group android:translateX="119.403" android:translateY="184.694">
+            <path android:fillColor="#800000" android:pathData="m0 0 10.185-17.516-22.498-39.086h-20.273Z" />
+        </group>
+    </group>
+</vector>
