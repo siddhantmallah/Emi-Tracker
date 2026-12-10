@@ -119,6 +119,10 @@ dependencies {
 
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.ai)
+    // App Check proves AI Logic calls come from this app: Play Integrity in release,
+    // a debug token (printed to logcat, registered in the console) in debug builds.
+    implementation(libs.firebase.appcheck.playintegrity)
+    debugImplementation(libs.firebase.appcheck.debug)
     // Gemini Nano on the phone, for learning what shops in bank messages are.
     implementation(libs.mlkit.genai.prompt)
     implementation(libs.firebase.auth)

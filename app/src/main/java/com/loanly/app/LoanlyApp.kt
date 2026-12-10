@@ -25,6 +25,7 @@ class LoanlyApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        if (BuildConfig.FIREBASE_CONFIGURED) AppCheckSetup.install()
         container = AppContainer(this)
         Metrics.init(this)
         container.appScope.launch {

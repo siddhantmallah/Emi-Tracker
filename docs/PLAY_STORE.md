@@ -5,7 +5,7 @@ Pro product ID: **`budgee_pro`** (one-time, non-consumable).
 
 ## 1. Firebase (accounts and cloud backup)
 
-1. In the Firebase console, open your project → **Add app → Android**.
+1. Firebase project: **Budgee** (`budgee-b9592`). The Android app is registered with the fingerprints below.
    - Package name: `com.siddhantmallah.budgee`
    - Debug SHA-1: `7D:E5:A1:74:FC:B0:99:5F:4E:5F:97:00:DC:0D:52:19:DE:EE:F5:D5`
    - Debug SHA-256: `EC:90:3B:F3:AB:7B:B4:E7:34:AA:AA:1C:E8:C9:B3:E7:12:57:B2:09:FA:A0:E1:90:18:71:17:C6:3B:AF:07:13`
@@ -15,7 +15,7 @@ Pro product ID: **`budgee_pro`** (one-time, non-consumable).
 2. Download **`google-services.json`** into `app/`. The build picks it up automatically, and accounts turn on.
 3. **Authentication → Sign-in method**: enable **Google**. It's the only way in, and sign-in is required to use the app. Set the support email shown on Google's consent screen.
 4. **Analytics, Crashlytics, Performance**: nothing to set up beyond `google-services.json`. When the file is present, the build also applies the Crashlytics plugin so release crash reports are de-obfuscated. In the console, open Crashlytics once and launch a build so it starts receiving reports.
-5. **AI Logic → Get started** with the **Gemini Developer API** (no billing needed). The app uses Gemini in the cloud (`gemini-3.8-flash`, see `PatternLearner.CLOUD_MODEL`) to learn shop names on phones without Gemini Nano. Turn on **App Check** with Play Integrity before release; use the debug provider while testing.
+5. **AI Logic → Get started** with the **Gemini Developer API** (no billing needed). The app uses Gemini in the cloud (`gemini-3.8-flash`, see `PatternLearner.CLOUD_MODEL`) to learn shop names on phones without Gemini Nano. AI Logic enforces **App Check**. The app installs Play Integrity in release builds and the debug provider in debug builds (`AppCheckSetup.kt`). After the first Play upload, register the app under **App Check → Apps → Play Integrity** with the Play app signing SHA-256; for debug builds, add the token the app logs (tag `DebugAppCheckProvider`) under **Manage debug tokens**.
 6. **Firestore Database → Create database** (production mode, region `asia-south1`), then publish the rules in [`firestore.rules`](../firestore.rules).
 
 ## 2. AdMob

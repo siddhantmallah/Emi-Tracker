@@ -1,6 +1,6 @@
 # Budgee – Privacy Policy
 
-_Last updated: 9 December 2026_
+_Last updated: 10 December 2026_
 
 Budgee ("the app") is published by **Siddhant Mallah, an independent developer** ("we"). This policy explains what the app collects, why, and the choices you have. Contact: open an issue at https://github.com/siddhantmallah/Emi-Tracker/issues.
 
