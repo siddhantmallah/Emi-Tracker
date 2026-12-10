@@ -83,7 +83,7 @@ class MainActivity : FragmentActivity() {
                     } else {
                         // Amounts follow the region; Fmt's region is snapshot state, so screens redraw on a change.
                         SideEffect { Fmt.region = settings.region }
-                        AppGate()
+                        AppGate(skippedBefore = settings.signInSkipped)
                     }
                 }
             }

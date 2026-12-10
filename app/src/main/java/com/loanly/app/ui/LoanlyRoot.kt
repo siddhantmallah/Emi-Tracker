@@ -137,12 +137,14 @@ private enum class TopTab(val route: String, val label: String) {
  * sign-in for anyone not signed in, then the app.
  */
 @Composable
-fun AppGate() {
+fun AppGate(skippedBefore: Boolean = false) {
     val account: AccountViewModel = viewModel(factory = AccountViewModel.Factory)
     val user by account.user.collectAsStateWithLifecycle()
     var opening by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
-    // Debug builds without Firebase can't sign in; this lets them in anyway.
-    var skipped by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    // Debug builds without Firebase can't sign in; this lets them in anyway, and remembers it
+    // so the welcome isn't shown on every start. A build with Firebase ignores it.
+    var skippedNow by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val skipped = skippedNow || (com.loanly.app.BuildConfig.DEBUG && skippedBefore && !account.accountsAvailable)
     var signInStep by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val stage = when {
         opening -> 0
@@ -162,7 +164,10 @@ fun AppGate() {
             1 -> com.loanly.app.ui.screens.WelcomeScreen { signInStep = true }
             2 -> {
                 androidx.activity.compose.BackHandler { signInStep = false }
-                SignInScreen(vm = account, onBack = { signInStep = false }, onSignedIn = {}, onSkip = { skipped = true })
+                SignInScreen(vm = account, onBack = { signInStep = false }, onSignedIn = {}, onSkip = {
+                    skippedNow = true
+                    account.setSignInSkipped()
+                })
             }
             else -> LoanlyRoot()
         }

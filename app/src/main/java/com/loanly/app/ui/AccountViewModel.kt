@@ -64,6 +64,7 @@ class AccountViewModel(private val c: AppContainer) : ViewModel() {
     fun setAppLock(on: Boolean) = viewModelScope.launch { c.settings.setAppLock(on) }
     fun setAutoSync(on: Boolean) = viewModelScope.launch { c.settings.setAutoSync(on) }
     fun setTourDone(done: Boolean) = viewModelScope.launch { c.settings.setTourDone(done) }
+    fun setSignInSkipped() = viewModelScope.launch { c.settings.setSignInSkipped(true) }
     val ai = c.learner.status
     fun setAlertOn(type: com.loanly.app.domain.AlertType, on: Boolean) = viewModelScope.launch {
         c.settings.setAlertMuted(type.name, !on)

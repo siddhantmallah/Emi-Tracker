@@ -42,6 +42,8 @@ data class AppSettings(
     val budgetAlertsSent: Set<String> = emptySet(),
     /** The first-run tour of the app was finished or skipped. */
     val tourDone: Boolean = false,
+    /** Debug builds only: "Continue without an account" was chosen, so skip the welcome next time. */
+    val signInSkipped: Boolean = false,
     /** Let an LLM work out shops the built-in rules don't know. */
     val smartCategories: Boolean = true,
     /** Lower-cased payee → SpendGroup name, as learned by the LLM ("OTHER" = asked, no answer). */
@@ -71,6 +73,7 @@ class SettingsStore(private val context: Context) {
         val budgets = stringPreferencesKey("budgets")
         val budgetAlerts = stringPreferencesKey("budget_alerts_sent")
         val tourDone = booleanPreferencesKey("tour_done")
+        val signInSkipped = booleanPreferencesKey("debug_signin_skipped")
         val smartCategories = booleanPreferencesKey("smart_categories")
         val learnedGroups = stringPreferencesKey("learned_groups_v2")
         val mutedAlerts = stringPreferencesKey("muted_alerts")
@@ -110,6 +113,7 @@ class SettingsStore(private val context: Context) {
             budgets = decodeBudgets(p[Keys.budgets]),
             budgetAlertsSent = decodeIds(p[Keys.budgetAlerts]),
             tourDone = p[Keys.tourDone] ?: false,
+            signInSkipped = p[Keys.signInSkipped] ?: false,
             smartCategories = p[Keys.smartCategories] ?: true,
             learnedGroups = decodeLearned(p[Keys.learnedGroups]),
             mutedAlerts = decodeIds(p[Keys.mutedAlerts]),
@@ -127,6 +131,7 @@ class SettingsStore(private val context: Context) {
     suspend fun setAutoSync(on: Boolean) = put(Keys.autoSync, on)
     suspend fun setLastSyncAt(millis: Long) = put(Keys.lastSyncAt, millis)
     suspend fun setTourDone(done: Boolean) = put(Keys.tourDone, done)
+    suspend fun setSignInSkipped(skipped: Boolean) = put(Keys.signInSkipped, skipped)
     suspend fun setSmartCategories(on: Boolean) = put(Keys.smartCategories, on)
 
     suspend fun addLearnedGroups(learned: Map<String, String>) {
