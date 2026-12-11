@@ -39,8 +39,10 @@ data class Subscription(
     val previousAmount: Double?,
     val flags: Set<SubFlag>,
     val bank: String?,
+    /** Tells apart two subscriptions from one payee, such as two Google Play plans. */
+    val variant: String = "",
 ) {
-    val key: String get() = Subscriptions.keyOf(name)
+    val key: String get() = Subscriptions.keyOf(name) + variant
     val monthly: Double get() = everyMonths?.let { amount / it } ?: 0.0
     val yearly: Double get() = monthly * 12
 }
@@ -82,68 +84,90 @@ object Subscriptions {
 
     fun keyOf(name: String): String = name.lowercase().replace(Regex("""[^a-z0-9]"""), "").take(10)
 
+    /** "Airtel" and "Airtel Postpaid", "Hostinger" and "Hostinger Pt": one payee, under the shorter key. */
+    private fun mergeKeys(keys: Collection<String>): Map<String, String> {
+        val canon = mutableListOf<String>()
+        return keys.distinct().sortedBy { it.length }.associateWith { k ->
+            canon.firstOrNull { k.startsWith(it) && it.length >= 4 } ?: k.also { canon += it }
+        }
+    }
+
     private class Charge(val on: LocalDate, val amount: Double, val name: String, val body: String, val bank: String?)
 
     fun report(messages: List<DetectedMessage>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): SubscriptionReport {
         val since = today.minusDays(HISTORY_DAYS)
         val recent = messages.filter { it.receivedOn(zone).isAfter(since) }
 
-        // Spends that recur: grouped by payee.
-        val charges = recent.asSequence()
+        // Spends that recur, and autopays set up or cancelled, by payee.
+        val spends = recent.asSequence()
             .filter { it.kind == MessageKind.SPEND && (it.amount ?: 0.0) > 0 }
             .mapNotNull { m ->
                 val name = m.merchant ?: Merchants.extract(m.body) ?: return@mapNotNull null
                 Charge(m.receivedOn(zone), m.amount!!, name, m.body, m.lender)
             }
-            .groupBy { keyOf(it.name) }
-
-        // Mandates: the latest message per payee says whether it's live.
-        val mandates = recent.filter { it.kind == MessageKind.MANDATE }
+            .toList()
+        val mandateList = recent.filter { it.kind == MessageKind.MANDATE }
             .mapNotNull { m -> (m.merchant ?: MessageParser.mandatePayee(m.body))?.let { it to m } }
-            .groupBy { keyOf(it.first) }
+        val canon = mergeKeys(spends.map { keyOf(it.name) } + mandateList.map { keyOf(it.first) })
+        val charges = spends.groupBy { canon.getValue(keyOf(it.name)) }
+        // The latest mandate message per payee says whether it's live.
+        val mandates = mandateList.groupBy { canon.getValue(keyOf(it.first)) }
 
         val out = mutableListOf<Subscription>()
         for ((key, list) in charges) {
-            val sorted = list.sortedBy { it.on }.distinctBy { it.on to it.amount }
+            val all = list.sortedBy { it.on }.distinctBy { it.on to it.amount }
             val mandate = mandates[key]?.maxBy { it.second.receivedAt }?.second
             if (mandate != null && CANCELLED.containsMatchIn(mandate.body)) continue
-            val every = rhythm(sorted.map { it.on }) ?: continue
-            val known = mandate != null || sorted.any { RECURRING.containsMatchIn(it.body) || KNOWN.containsMatchIn(it.name) }
-            val category = sorted.map { Merchants.categorize(it.name, it.body) }.firstOrNull()
-            if (!known && category != ExpenseCategory.SUBSCRIPTIONS) continue
-            val last = sorted.last()
-            // A charge more than 2.5 rhythms ago: stopped.
-            if (ChronoUnit.DAYS.between(last.on, today) > every * 30.44 * 2.5) continue
-            val prev = sorted.getOrNull(sorted.size - 2)
-            val rose = prev != null && last.amount > prev.amount * (1 + RISE) && last.amount - prev.amount >= 10
-            out += Subscription(
-                name = last.name, rail = rail(mandate?.body ?: last.body), amount = last.amount, everyMonths = every,
-                lastCharged = last.on, nextCharge = last.on.plusMonths(every.toLong()), charges = sorted.size,
-                setUpOn = mandate?.receivedOn(zone),
-                previousAmount = if (rose) prev!!.amount else null,
-                flags = if (rose) setOf(SubFlag.PRICE_UP) else emptySet(), bank = last.bank,
-            )
+            val sure = mandate != null || all.any { RECURRING.containsMatchIn(it.body) }
+            // One payee can bill two plans on the same days (two Google Play subscriptions): split them by price.
+            val plans = if (rhythm(all.map { it.on }, sure) != null) listOf(all)
+            else all.groupBy { it.amount }.values.filter { it.size >= 2 }
+            for (sorted in plans) {
+                val every = rhythm(sorted.map { it.on }, sure) ?: continue
+                val known = sure || sorted.any { KNOWN.containsMatchIn(it.name) }
+                val category = sorted.map { Merchants.categorize(it.name, it.body) }.firstOrNull()
+                if (!known && category != ExpenseCategory.SUBSCRIPTIONS) continue
+                val last = sorted.last()
+                // A charge more than 2.5 rhythms ago: stopped.
+                if (ChronoUnit.DAYS.between(last.on, today) > every * 30.44 * 2.5) continue
+                val prev = sorted.getOrNull(sorted.size - 2)
+                val rose = prev != null && last.amount > prev.amount * (1 + RISE) && last.amount - prev.amount >= 10
+                out += Subscription(
+                    name = last.name, rail = rail(mandate?.body ?: last.body), amount = last.amount, everyMonths = every,
+                    lastCharged = last.on, nextCharge = last.on.plusMonths(every.toLong()), charges = sorted.size,
+                    setUpOn = mandate?.receivedOn(zone),
+                    previousAmount = if (rose) prev!!.amount else null,
+                    flags = if (rose) setOf(SubFlag.PRICE_UP) else emptySet(), bank = last.bank,
+                    variant = if (plans.size > 1) "-" + last.amount.toLong() else "",
+                )
+            }
         }
 
         // Mandates with no matching charges: a trial about to turn paid, or an unused autopay.
         for ((key, list) in mandates) {
-            if (out.any { it.key == key }) continue
+            if (out.any { canon[keyOf(it.name)] == key }) continue
+            // The name from the bank's own set-up message, when there is one ("Airtel", not "Airtel Postpaid").
             val latest = list.maxBy { it.second.receivedAt }
             val m = latest.second
+            val name = list.minBy { it.first.length }.first
             if (CANCELLED.containsMatchIn(m.body)) continue
-            val setUp = list.minOf { it.second.receivedOn(zone) }
+            // Set up again after a cancellation: count from the new set-up.
+            val cancelledAt = list.filter { CANCELLED.containsMatchIn(it.second.body) }.maxOfOrNull { it.second.receivedAt } ?: Long.MIN_VALUE
+            val setUp = list.filter { it.second.receivedAt > cancelledAt }.minOf { it.second.receivedOn(zone) }
             val age = ChronoUnit.DAYS.between(setUp, today)
-            val small = (m.amount ?: 0.0) <= TRIAL_MAX
+            val limit = m.amount ?: list.filter { it.second.receivedAt > cancelledAt }.mapNotNull { it.second.amount }.maxOrNull()
+            val small = limit != null && limit <= TRIAL_MAX
             val charged = charges[key].orEmpty().filter { !it.on.isBefore(setUp) }
             if (charged.isNotEmpty()) continue
+            // A new autopay for a real amount is just new; a token one (₹1, ₹2) usually means a free trial.
             val flag = when {
                 TRIAL.containsMatchIn(m.body) || small && age <= TRIAL_DAYS -> SubFlag.TRIAL
                 age >= IDLE_DAYS -> SubFlag.IDLE
-                age <= TRIAL_DAYS -> SubFlag.TRIAL
                 else -> null
             }
             out += Subscription(
-                name = latest.first, rail = rail(m.body), amount = m.amount ?: 0.0, everyMonths = null, lastCharged = null,
+                name = name, rail = rail(m.body),
+                amount = limit ?: 0.0, everyMonths = null, lastCharged = null,
                 nextCharge = m.dueDate?.takeIf { !it.isBefore(today) }, charges = 0, setUpOn = setUp, previousAmount = null,
                 flags = setOfNotNull(flag), bank = m.lender,
             )
@@ -151,14 +175,17 @@ object Subscriptions {
         return SubscriptionReport(out.sortedWith(compareByDescending<Subscription> { it.flags.isNotEmpty() }.thenByDescending { it.monthly }))
     }
 
-    /** Months between charges, when the dates keep a steady monthly, quarterly, half-yearly or yearly beat. */
-    internal fun rhythm(dates: List<LocalDate>): Int? {
+    /**
+     * Months between charges, when the dates keep a steady monthly, quarterly, half-yearly or yearly beat.
+     * A monthly beat needs three charges, or two when the bank says it's an autopay ([sure]).
+     */
+    internal fun rhythm(dates: List<LocalDate>, sure: Boolean = false): Int? {
         if (dates.size < 2) return null
         val gaps = dates.zipWithNext { a, b -> ChronoUnit.DAYS.between(a, b) }
         for (months in listOf(1, 3, 6, 12)) {
             val target = months * 30.44
             val slack = if (months == 1) 5.0 else months * 4.0
-            if (gaps.all { abs(it - target) <= slack } && (months > 1 || dates.size >= 3)) return months
+            if (gaps.all { abs(it - target) <= slack } && (months > 1 || dates.size >= 3 || sure)) return months
         }
         return null
     }
@@ -206,7 +233,9 @@ object Subscriptions {
             )
             SubFlag.TRIAL in s.flags -> Nudge(
                 key, "${s.name} trial will turn paid",
-                "An autopay was set up ${s.setUpOn?.let { "on ${Fmt.date(it)}" } ?: "recently"}${s.nextCharge?.let { ", first charge ${Fmt.date(it)}" } ?: ""}. Cancel before then if you don't want it.",
+                "An autopay was set up ${s.setUpOn?.let { "on ${Fmt.date(it)}" } ?: "recently"}" +
+                    (s.nextCharge?.let { ", first charge ${Fmt.date(it)}. Cancel before then if you don't want it." }
+                        ?: ". Cancel it before the first charge if you don't want it."),
                 Tone.HEADS_UP, figure = s.nextCharge?.let { "${ChronoUnit.DAYS.between(today, it)}d" },
                 action = NudgeAction.OpenSubscriptions, actionLabel = "How to cancel",
             )

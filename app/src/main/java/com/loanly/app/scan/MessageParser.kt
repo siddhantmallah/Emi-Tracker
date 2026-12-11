@@ -103,9 +103,15 @@ object MessageParser {
     )
     private val MANDATE_WORD = rx("""mandate|auto-?pay|e-?nach|standing instruction|\bsi\b|subscription|recurring""")
     private val MANDATE_PAYEE = rx(
-        """\b(?:for|towards|in favou?r of|merchant|payee|to)[:\s]+(?!rs\b|inr\b|the\b|your\b|a/c\b|upto\b|up to\b|max)([a-z][a-z0-9 .&'+-]{1,30}?)""" +
-            """(?=\s+(?:via|on|from|with|of|for|is|has|valid|max|upto|up to|ref|umn|using|starting|will|amount|frequency)\b|[,;:(]|\.\s|\.?$)""",
+        """\b(?:for|towards|in favou?r of|merchant|payee|to|against|by|on)[:\s]+""" +
+            """(?!rs\b|rs\.?\s*\d|inr\b|the\b|your\b|a/c\b|upto\b|up to\b|max|an?\b|request\b)([a-z][a-z0-9 .&'+-]{1,30}?)""" +
+            """(?=\s+(?:via|on|from|with|of|for|is|has|was|valid|max|upto|up to|ref|umn|using|starting|will|amount|frequency|to|by|""" +
+            """registered|successfully|number|no)\b|[,;:(]|\.\s|\.?$)""",
     )
+    /** An autopay that just charged: "mandate ... successfully executed", "processed payment ... as per standing instruction". */
+    private val MANDATE_CHARGED = rx("""\b(?:successfully executed|has been executed|(?:successfully )?processed (?:the )?payment)\b""")
+    /** "AutoPay for 149.00 towards Google Play": a mandate amount without Rs or INR. */
+    private val MANDATE_AMOUNT = rx("""\b(?:for|of|amount)\s+(\d[\d,]*\.\d{1,2})\b""")
     private val AUTO_DEBIT = rx("""auto-?debit|auto-?pay|mandate|\bnach\b|\becs\b|standing instruction|\bsi\b|recurring""")
     private val CARD_PAYMENT = rx(
         """(?:payment|amount) (?:of .{0,25})?(?:received|credited) (?:towards|to|on|for) (?:your )?(?:\w+ )?(?:credit )?card""",
@@ -180,10 +186,16 @@ object MessageParser {
             // Credit lines and BNPL (Freo, Simpl, …) send "your bill of Rs X is due".
             !loanish && lender != null && BILL.containsMatchIn(text) && DUE.containsMatchIn(text) ->
                 ParsedMessage(MessageKind.CARD_BILL, amountAfter(text, TOTAL_DUE) ?: amount, lender, tail, dueDate = upcomingDate(text, received))
+            // An autopay that just took money: a spend, paid to the mandate's payee.
+            !loanish && !missed && amount != null && MANDATE_WORD.containsMatchIn(text) && MANDATE_CHARGED.containsMatchIn(text) -> {
+                val payee = mandatePayee(text)
+                ParsedMessage(MessageKind.SPEND, amount, lender, tail, merchant = payee, category = Merchants.categorize(payee, text), autoDebit = true)
+            }
             // Autopay set up or cancelled, or "Rs 649 will be debited on 12 Dec for your Netflix mandate".
             !loanish && !missed && (MANDATE_SET.containsMatchIn(text) && !isDebit(text) || MANDATE_WORD.containsMatchIn(text) && FUTURE.containsMatchIn(text)) ->
                 ParsedMessage(
-                    MessageKind.MANDATE, amount, lender, tail, dueDate = upcomingDate(text, received),
+                    MessageKind.MANDATE, amount ?: MANDATE_AMOUNT.find(text)?.groupValues?.get(1)?.replace(",", "")?.toDoubleOrNull(),
+                    lender, tail, dueDate = upcomingDate(text, received),
                     merchant = mandatePayee(text), autoDebit = true,
                 )
             !loanish && amount != null && !isDebit(text) && FEE_TAKEN.containsMatchIn(text) && !FUTURE.containsMatchIn(text) && !AVOID.containsMatchIn(text) ->
@@ -208,11 +220,16 @@ object MessageParser {
     }
 
     /** Who an autopay pays: "mandate created for Netflix via HDFC", else the usual payee patterns. */
-    fun mandatePayee(text: String): String? = MANDATE_PAYEE.findAll(text)
-        .mapNotNull { m -> Merchants.extract("to " + m.groupValues[1] + ".") }
-        .firstOrNull { it.lowercase() !in MANDATE_NOT_PAYEE }
-        ?: Merchants.extract(text)
-    private val MANDATE_NOT_PAYEE = setOf("upi", "upi mandate", "mandate", "autopay", "auto pay", "e-mandate", "registration", "card", "credit card")
+    fun mandatePayee(text: String): String? = (
+        MANDATE_PAYEE.findAll(text)
+            .mapNotNull { m -> Merchants.extract("to " + m.groupValues[1] + ".") }
+            .firstOrNull { it.lowercase() !in MANDATE_NOT_PAYEE }
+            ?: Merchants.extract(text)
+        )?.removePrefix("Merchant ")
+    private val MANDATE_NOT_PAYEE = setOf(
+        "upi", "upi mandate", "mandate", "autopay", "auto pay", "e-mandate", "registration", "card", "credit card",
+        "standing instruction", "standing instructions", "merchant",
+    )
 
     /** The amount credited, when the message is about money coming in; never the balance. */
     fun creditedAmount(text: String): Double? {

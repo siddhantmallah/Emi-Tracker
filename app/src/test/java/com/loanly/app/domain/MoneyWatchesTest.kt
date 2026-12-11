@@ -225,6 +225,50 @@ class MoneyWatchesTest {
     }
 
     @Test
+    fun readsMoreBankAutopayFormats() {
+        fun p(sender: String, body: String) = MessageParser.parse(sender, body, today)!!
+        val created = p("CP-FEDBNK-S", "Dear Customer, You have successfully created a mandate on Zee5 for a ASPRESENTED frequency starting from 01-12-2026 for a maximum amount of Rs 299.00 Mandate Ref No- abc123@fbl - Federal Bank")
+        assertEquals(MessageKind.MANDATE, created.kind)
+        assertEquals("Zee5", created.merchant)
+        // A mandate that ran is a spend, paid to the mandate's payee.
+        val ran = p("CP-FEDBNK-S", "Dear Customer, Your mandate with ref no- abc123@fbl registered against Zee5 for Rs 99.00 successfully executed on 01-12-2026 10:14:05. TXN Ref No -123456789012- Federal Bank")
+        assertEquals(MessageKind.SPEND, ran.kind)
+        assertEquals("Zee5", ran.merchant)
+        assertEquals(99.0, ran.amount!!, 0.01)
+        val revoked = p("VA-SBIUPI-S", "UPI-Mandate successfully Revoked  by Notion for Rs1900.00 -SBI")
+        assertEquals("Notion", revoked.merchant)
+        val noRupee = p("JM-HSBCIN-S", "Dear Customer, Your HSBC UPI AutoPay Mandate for 399.00 is successfully created towards Netflix from 01/12/2026 to 31/12/2036 for ASPRESENTED deduction from A/c No XXXXXX1234")
+        assertEquals(399.0, noRupee.amount!!, 0.01)
+        assertEquals("Netflix", noRupee.merchant)
+        val si = p("JX-ICICIT-T", "We have successfully processed payment of INR 49.00 to Merchant Canva, as per Standing Instruction Abc123 on 01/12/2026 for ICICI Bank Credit Card 1234.")
+        assertEquals(MessageKind.SPEND, si.kind)
+        assertEquals("Canva", si.merchant)
+    }
+
+    @Test
+    fun twoPlansFromOnePayeeAreTwoSubscriptions() {
+        fun charge(amount: Int, on: LocalDate) = sms("AD-FEDBNK-T", "Debited Rs $amount.00 from a/c X1234 for UPI mandate towards Google Play on ${on.dayOfMonth}-${on.monthValue}-2026 01:45:20. Ref: 123456789012. - Federal Bank", on)
+        val messages = listOf(
+            charge(199, LocalDate.of(2026, 11, 6)), charge(70, LocalDate.of(2026, 11, 6)),
+            charge(199, LocalDate.of(2026, 12, 6)), charge(70, LocalDate.of(2026, 12, 6)),
+            // The same payee under a longer name, and a new autopay for a real amount: new, not a trial.
+            sms("AD-SBIUPI-S", "UPI-Mandate successfully created towards Airtel for Rs5000.00 -SBI", LocalDate.of(2026, 8, 24)),
+            sms("AD-AIRINF-S", "Hi! We have registered your request for Standing Instruction on your Bank a/c through UPI for Airtel Postpaid number 9999999999.", LocalDate.of(2026, 8, 24)),
+            sms("AX-HSBCIN-S", "Dear Customer, Your HSBC UPI AutoPay Mandate for 2400.00 is successfully created towards Notion from 01/12/2026 to 30/11/2056 for ASPRESENTED deduction from A/c No XXXXXX1234", LocalDate.of(2026, 12, 1)),
+        )
+        val r = Subscriptions.report(messages, today, zone)
+        val play = r.subs.filter { it.name == "Google Play" }
+        assertEquals(setOf(199.0, 70.0), play.map { it.amount }.toSet())
+        assertTrue(play.all { it.everyMonths == 1 })
+        assertEquals(r.subs.size, r.subs.map { it.key }.toSet().size)
+        assertEquals(1, r.subs.count { it.name.startsWith("Airtel") })
+        val airtel = r.subs.single { it.name.startsWith("Airtel") }
+        assertTrue(SubFlag.IDLE in airtel.flags)
+        assertEquals(5_000.0, airtel.amount, 0.01)
+        assertTrue(r.subs.single { it.name == "Notion" }.flags.isEmpty())
+    }
+
+    @Test
     fun aRevokedMandateIsGone() {
         val messages = listOf(
             sms("VM-HDFCBK", "Your UPI AutoPay mandate of Rs 999.00 has been successfully created for Cult via HDFC Bank UPI.", LocalDate.of(2026, 5, 2)),

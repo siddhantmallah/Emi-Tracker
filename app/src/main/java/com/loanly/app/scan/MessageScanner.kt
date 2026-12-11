@@ -181,8 +181,8 @@ class MessageScanner(private val context: Context, private val repo: LoanlyRepos
         private const val KEY_MASKED = "masked_version"
         /** Bump when [SensitiveText.mask] starts catching more, so stored messages are masked again. */
         private const val MASK_VERSION = 1
-        /** Bump when the parser starts keeping messages it used to skip (2: card payments, 3: fees not marked "debited", 4: autopay mandates). */
-        private const val PARSER_VERSION = 4
+        /** Bump when the parser starts keeping messages it used to skip (2: card payments, 3: fees not marked "debited", 4: autopay mandates, 5: autopay charges and more bank formats). */
+        private const val PARSER_VERSION = 5
         private const val KEY_LAST_SCAN = "last_scan_at"
         private const val KEY_LAST_READ = "last_read"
         private const val KEY_LAST_FOUND = "last_found"

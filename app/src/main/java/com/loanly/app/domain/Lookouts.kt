@@ -81,9 +81,14 @@ object Lookouts {
         }
         if (l.fees.total > 0) {
             val ask = l.fees.askable
+            val which = when {
+                ask.size == 1 && l.fees.fees.size == 1 -> "A charge like this is"
+                ask.size == 1 -> "One of these charges is"
+                else -> "${ask.size} of these charges are"
+            }
             out += Nudge(
                 "lookout-fees", "You paid ${Fmt.money(l.fees.total)} in bank fees this year",
-                if (ask.isNotEmpty()) "${Fmt.plural(ask.size, "charge")} of these are often handed back if you ask. Budgee has the request written for each."
+                if (ask.isNotEmpty()) "$which often refunded if you ask. Budgee has the request written for you."
                 else "Late fees, minimum-balance charges and markups, from your bank messages.",
                 if (ask.isNotEmpty()) Tone.HEADS_UP else Tone.TIP, Fmt.compact(l.fees.total), NudgeAction.OpenFees, "See fees",
             )
