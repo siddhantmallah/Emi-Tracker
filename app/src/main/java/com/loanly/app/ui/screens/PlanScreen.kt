@@ -51,7 +51,10 @@ import com.loanly.app.domain.PayoffPlanner
 import com.loanly.app.domain.PlanResult
 import com.loanly.app.domain.SavingOpportunity
 import com.loanly.app.domain.Strategy
+import com.loanly.app.domain.TaxPrepay
+import com.loanly.app.domain.TaxProfile
 import com.loanly.app.ui.components.*
+import com.loanly.app.ui.components.TaxPrepayCard
 import com.loanly.app.ui.theme.Bento
 import com.loanly.app.ui.theme.FlowColors
 import com.loanly.app.ui.theme.HeroNumber
@@ -62,20 +65,39 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 @Composable
-fun PlanScreen(summary: FinanceSummary?, onOpenLoan: (Long) -> Unit, onNudge: (NudgeAction) -> Unit = {}) {
+fun PlanScreen(
+    summary: FinanceSummary?,
+    onOpenLoan: (Long) -> Unit,
+    onNudge: (NudgeAction) -> Unit = {},
+    /** India only: tax-aware prepayment needs the user's regime and slab. */
+    showTax: Boolean = false,
+    tax: TaxProfile? = null,
+    onTax: (TaxProfile) -> Unit = {},
+) {
     LoanlyScaffold(title = "Plan") { padding ->
-        if (summary == null) LoadingBox(padding) else PlanContent(summary, padding, onOpenLoan, onNudge)
+        if (summary == null) LoadingBox(padding) else PlanContent(summary, padding, onOpenLoan, onNudge, showTax, tax, onTax)
     }
 }
 
 @Composable
-private fun PlanContent(s: FinanceSummary, padding: PaddingValues, onOpenLoan: (Long) -> Unit, onNudge: (NudgeAction) -> Unit) {
-    val insights = remember(s) { InsightsEngine.generate(s) }
-    val opportunities = remember(s) { InsightsEngine.savingOpportunities(s) }
-    val best = remember(s) { ContextEngine.bestMove(s) }
+private fun PlanContent(
+    s: FinanceSummary,
+    padding: PaddingValues,
+    onOpenLoan: (Long) -> Unit,
+    onNudge: (NudgeAction) -> Unit,
+    showTax: Boolean,
+    tax: TaxProfile?,
+    onTax: (TaxProfile) -> Unit,
+) {
+    val taxOptions = remember(s, tax) { tax?.let { TaxPrepay.options(s.activeLoans, it, s.today) }.orEmpty() }
+    val insights = remember(s, Fmt.region) { InsightsEngine.generate(s) }
+    val opportunities = remember(s, Fmt.region) { InsightsEngine.savingOpportunities(s) }
+    val best = remember(s, Fmt.region) { ContextEngine.bestMove(s) }
     LazyColumn(contentPadding = listPadding(padding, 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         best?.let { item { BestMove(it, s, onNudge, Modifier.popIn(0)) } }
         if (s.activeLoans.isNotEmpty()) item { PayoffLab(s, onOpenLoan, Modifier.popIn(1)) } else item { DebtFreeTile(s, Modifier.popIn(1)) }
+        // With two or more loans, which one to prepay changes once tax is counted.
+        if (showTax && s.activeLoans.size >= 2) item { TaxPrepayCard(taxOptions, tax, onTax, Modifier.popIn(2)) }
         if (s.monthlyIncome > 0) item { BudgetFlasks(s, Modifier.popIn(2)) }
         if (opportunities.isNotEmpty()) item { SavingsCard(s, opportunities, Modifier.popIn(3)) }
         if (insights.isNotEmpty()) {
@@ -98,7 +120,7 @@ private val GiantFigure = androidx.compose.ui.text.TextStyle(
  */
 @Composable
 private fun BestMove(n: com.loanly.app.domain.Nudge, s: FinanceSummary, onNudge: (NudgeAction) -> Unit, modifier: Modifier) {
-    val move = remember(s) { ContextEngine.prepayMove(s) }?.takeIf { n.action is NudgeAction.OpenLoan }
+    val move = remember(s, Fmt.region) { ContextEngine.prepayMove(s) }?.takeIf { n.action is NudgeAction.OpenLoan }
     BentoTile(modifier.fillMaxWidth(), color = n.tone.fill, contentColor = Bento.Ink, padding = 0.dp, onClick = n.action?.let { a -> { onNudge(a) } }) {
         Box(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(20.dp)) {
@@ -121,7 +143,7 @@ private fun BestMove(n: com.loanly.app.domain.Nudge, s: FinanceSummary, onNudge:
 
 @Composable
 private fun PrepayPoster(m: com.loanly.app.domain.PrepayMove) {
-    val shown = remember(m.extra) { Animatable(0f) }
+    val shown = remember(m.extra) { Animatable(introFrom(m.extra.toFloat())) }
     LaunchedEffect(m.extra) { shown.animateTo(m.extra.toFloat(), spring(dampingRatio = 1f, stiffness = 40f)) }
     Spacer(Modifier.height(10.dp))
     Text("Put an extra", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Bento.Ink.copy(alpha = 0.7f))

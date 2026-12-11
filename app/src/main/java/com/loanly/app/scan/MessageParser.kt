@@ -44,7 +44,7 @@ object MessageParser {
             """loan application|complete (?:your )?kyc|\bunlocked\b|qualif(?:y|ies) (?:you )?for""",
     )
     private val LOAN = rx("""\b(?:emi|emis|loan|instal?ments?|repayment|equated)\b""")
-    private val CARD = rx("""credit ?card|\bcard (?:ending|no\.?|number|xx|\*)""")
+    private val CARD = rx("""credit ?card|\bcard (?:ending|no\.?|number|xx|\*|x?\d{4}\b)""")
 
     private val MISSED_STRONG = rx(
         """bounced|dishono(?:u)?red|returned unpaid|has been returned|\bunpaid\b|\bmissed\b|past due|\bdpd\b|""" +
@@ -95,10 +95,38 @@ object MessageParser {
     private val BALANCE_WORD = rx(
         """outstanding|\bo/s\b|\bpos\b|principal (?:due|balance)|foreclosure (?:amount|amt)|balance (?:amount|outstanding|due)""",
     )
+    /** An autopay being set up, cancelled or paused, or the notice before it charges. */
+    private val MANDATE_SET = rx(
+        """(?:mandate|auto-?pay|e-?nach|standing instruction|\bsi\b|recurring payment|subscription)\b.{0,80}?""" +
+            """\b(?:created|registered|set ?up|activated|approved|successful(?:ly)?|revoked|cancell?ed|paused|deactivated)\b|""" +
+            """\b(?:created|registered|set ?up|activated|revoked|cancell?ed|paused)\b.{0,40}?\b(?:mandate|auto-?pay|standing instruction)""",
+    )
+    private val MANDATE_WORD = rx("""mandate|auto-?pay|e-?nach|standing instruction|\bsi\b|subscription|recurring""")
+    private val MANDATE_PAYEE = rx(
+        """\b(?:for|towards|in favou?r of|merchant|payee|to|against|by|on)[:\s]+""" +
+            """(?!rs\b|rs\.?\s*\d|inr\b|the\b|your\b|a/c\b|upto\b|up to\b|max|an?\b|request\b)([a-z][a-z0-9 .&'+-]{1,30}?)""" +
+            """(?=\s+(?:via|on|from|with|of|for|is|has|was|valid|max|upto|up to|ref|umn|using|starting|will|amount|frequency|to|by|""" +
+            """registered|successfully|number|no)\b|[,;:(]|\.\s|\.?$)""",
+    )
+    /** An autopay that just charged: "mandate ... successfully executed", "processed payment ... as per standing instruction". */
+    private val MANDATE_CHARGED = rx("""\b(?:successfully executed|has been executed|(?:successfully )?processed (?:the )?payment)\b""")
+    /** "AutoPay for 149.00 towards Google Play": a mandate amount without Rs or INR. */
+    private val MANDATE_AMOUNT = rx("""\b(?:for|of|amount)\s+(\d[\d,]*\.\d{1,2})\b""")
     private val AUTO_DEBIT = rx("""auto-?debit|auto-?pay|mandate|\bnach\b|\becs\b|standing instruction|\bsi\b|recurring""")
     private val CARD_PAYMENT = rx(
         """(?:payment|amount) (?:of .{0,25})?(?:received|credited) (?:towards|to|on|for) (?:your )?(?:\w+ )?(?:credit )?card""",
     )
+    /** The issuer confirming a card bill payment: "payment of Rs X received towards your card", "thank you for your payment". */
+    private val CARD_PAID = rx(
+        """(?:payment|amount|remittance) (?:of .{0,30})?(?:has been |is |was )?(?:received|credited|realised|realized|successful)""" +
+            """|thank you for (?:the |your )?payment|we have received (?:your |the )?payment|received (?:your |a )?payment""",
+    )
+    /** A bank fee taken without the word "debited": "annual fee of Rs 500 levied", "charges recovered". */
+    private val FEE_TAKEN = rx(
+        """(?:charges?|fees?|penalty)\b.{0,40}?\b(?:levied|imposed|recovered)\b|\b(?:levied|imposed|recovered)\b.{0,40}?\b(?:charges?|fees?|penalty)\b""",
+    )
+    /** A fee that was debited: "late payment fee of Rs 1,180.00 debited". Money out, not a missed payment. */
+    private val FEE_DEBITED = rx("""(?:fees?|charges?|penalty)\b.{0,40}?\b(?:debited|charged|deducted)\b""")
     private val SELF_TRANSFER = rx("""\bto self\b|own account|self transfer""")
     private val BALANCE_PREFIX = rx("""(?:bal|balance|limit|avl|available|o/s|outstanding)[^\d]{0,14}$""")
     /**
@@ -143,6 +171,8 @@ object MessageParser {
             loanish && RATE.containsMatchIn(text) && RATE_CHANGE.containsMatchIn(text) && PERCENT.containsMatchIn(text) ->
                 loan(MessageKind.RATE_CHANGE, rate = PERCENT.findAll(text).last().groupValues[1].toDouble())
             loanish && DISBURSED.containsMatchIn(text) -> loan(MessageKind.LOAN_DISBURSED)
+            card && !loanish && !missed && cardPaid(text) && CardSms.minDue(text) == null ->
+                ParsedMessage(MessageKind.CARD_PAYMENT, amount, lender)
             card && !loanish && CARD_DUE.containsMatchIn(text) && (DUE.containsMatchIn(text) || missed) ->
                 ParsedMessage(
                     MessageKind.CARD_BILL, amountAfter(text, TOTAL_DUE) ?: amount, lender, tail,
@@ -156,7 +186,22 @@ object MessageParser {
             // Credit lines and BNPL (Freo, Simpl, …) send "your bill of Rs X is due".
             !loanish && lender != null && BILL.containsMatchIn(text) && DUE.containsMatchIn(text) ->
                 ParsedMessage(MessageKind.CARD_BILL, amountAfter(text, TOTAL_DUE) ?: amount, lender, tail, dueDate = upcomingDate(text, received))
-            amount != null && isDebit(text) && !missed && !CARD_PAYMENT.containsMatchIn(text) && !SELF_TRANSFER.containsMatchIn(text) -> {
+            // An autopay that just took money: a spend, paid to the mandate's payee.
+            !loanish && !missed && amount != null && MANDATE_WORD.containsMatchIn(text) && MANDATE_CHARGED.containsMatchIn(text) -> {
+                val payee = mandatePayee(text)
+                ParsedMessage(MessageKind.SPEND, amount, lender, tail, merchant = payee, category = Merchants.categorize(payee, text), autoDebit = true)
+            }
+            // Autopay set up or cancelled, or "Rs 649 will be debited on 12 Dec for your Netflix mandate".
+            !loanish && !missed && (MANDATE_SET.containsMatchIn(text) && !isDebit(text) || MANDATE_WORD.containsMatchIn(text) && FUTURE.containsMatchIn(text)) ->
+                ParsedMessage(
+                    MessageKind.MANDATE, amount ?: MANDATE_AMOUNT.find(text)?.groupValues?.get(1)?.replace(",", "")?.toDoubleOrNull(),
+                    lender, tail, dueDate = upcomingDate(text, received),
+                    merchant = mandatePayee(text), autoDebit = true,
+                )
+            !loanish && amount != null && !isDebit(text) && FEE_TAKEN.containsMatchIn(text) && !FUTURE.containsMatchIn(text) && !AVOID.containsMatchIn(text) ->
+                ParsedMessage(MessageKind.SPEND, amount, lender, tail, merchant = null, category = ExpenseCategory.OTHER)
+            amount != null && isDebit(text) && (!missed || !loanish && !bounced && FEE_DEBITED.containsMatchIn(text)) &&
+                !CARD_PAYMENT.containsMatchIn(text) && !SELF_TRANSFER.containsMatchIn(text) -> {
                 val merchant = Merchants.extract(text)
                 ParsedMessage(
                     MessageKind.SPEND, amount, lender, tail,
@@ -167,11 +212,51 @@ object MessageParser {
             }
             // Salary in, a transfer between own accounts: no spend, but the balance keeps the bounce guard current.
             !loanish && !card -> BounceGuard.readBalance(sender, text)?.let { b ->
-                ParsedMessage(MessageKind.BALANCE, b.balance, lender, balance = b.balance)
+                // The amount is what came in ("Rs 90,000 credited"), not the balance after it.
+                ParsedMessage(MessageKind.BALANCE, creditedAmount(text) ?: b.balance, lender, balance = b.balance)
             }
             else -> null
         }
     }
+
+    /** Who an autopay pays: "mandate created for Netflix via HDFC", else the usual payee patterns. */
+    fun mandatePayee(text: String): String? {
+        val named = SUBSCRIPTION_NAME.find(text)?.let { Merchants.extract("to " + it.groupValues[1] + ".") }
+        val payee = named?.takeUnless(::isGenericPayee)
+            ?: MANDATE_PAYEE.findAll(text)
+                .mapNotNull { m -> Merchants.extract("to " + m.groupValues[1] + ".") }
+                .firstOrNull { !isGenericPayee(it) }
+            ?: Merchants.extract(text)?.takeUnless(::isGenericPayee)
+        return payee?.removePrefix("Merchant ")
+    }
+
+    /** Words banks put where a payee goes: "Standing Instruction", "Renewal", "UPI Mandate". */
+    fun isGenericPayee(name: String): Boolean {
+        val n = name.lowercase().trim()
+        return n in MANDATE_NOT_PAYEE || n.startsWith("standing instruction") || n.startsWith("upi mandate")
+    }
+    private val MANDATE_NOT_PAYEE = setOf(
+        "upi", "upi mandate", "mandate", "autopay", "auto pay", "e-mandate", "registration", "card", "credit card",
+        "standing instruction", "standing instructions", "merchant", "renewal", "auto renewal", "auto-renewal",
+        "subscription", "request", "your request", "payment",
+    )
+    /** "Your annual Perplexity subscription is due for renewal". */
+    private val SUBSCRIPTION_NAME = rx("""\byour (?:annual |monthly |yearly |quarterly )?([a-z][a-z0-9 .&'+-]{1,25}?) (?:subscription|membership)\b""")
+
+    /** The amount credited, when the message is about money coming in; never the balance. */
+    fun creditedAmount(text: String): Double? {
+        if (CREDITED.find(text) == null) return null
+        return mainAmount(text)
+    }
+
+    /** A payment confirmation, not "payment received after the due date attracts a fee". */
+    private fun cardPaid(text: String): Boolean {
+        val m = CARD_PAID.find(text) ?: return false
+        val before = text.substring(maxOf(0, m.range.first - 30), m.range.first)
+        val after = text.substring(m.range.last + 1).take(25)
+        return !CONDITIONAL.containsMatchIn(before) && !rx("""^\s*(?:after|before|by)\b""").containsMatchIn(after)
+    }
+    private val CONDITIONAL = rx("""\b(?:if|ignore|in case|unless|ensure|kindly make)\b[^.]{0,30}$""")
 
     /** A debit, unless the message is really about money coming in (the credit is mentioned first). */
     private fun isDebit(text: String): Boolean {

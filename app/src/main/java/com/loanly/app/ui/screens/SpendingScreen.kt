@@ -227,8 +227,9 @@ private fun MonthBars(r: SpendReport, modifier: Modifier) {
         Row(Modifier.fillMaxWidth().height(150.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
             r.months.forEachIndexed { i, mt ->
                 val on = i == picked
-                val grow = remember { Animatable(0f) }
+                val grow = remember { Animatable(introFrom(1f)) }
                 LaunchedEffect(Unit) {
+                    if (grow.value >= 1f) return@LaunchedEffect
                     kotlinx.coroutines.delay(i * 60L)
                     grow.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 120f))
                 }
@@ -432,7 +433,7 @@ private fun WeekRhythm(r: SpendReport, modifier: Modifier) {
 /** A rounded column that rises with a spring and a soft drop on top. */
 @Composable
 private fun LiquidPillar(fraction: Float, color: Color) {
-    val grow = remember { Animatable(0f) }
+    val grow = remember { Animatable(introFrom(fraction.coerceIn(0.04f, 1f))) }
     LaunchedEffect(fraction) { grow.animateTo(fraction.coerceIn(0.04f, 1f), spring(dampingRatio = 0.5f, stiffness = 90f)) }
     Canvas(Modifier.fillMaxSize()) {
         val h = size.height * grow.value

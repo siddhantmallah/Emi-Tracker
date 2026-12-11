@@ -47,8 +47,11 @@ private val Reveal = tween<Float>(1100, easing = FastOutSlowInEasing)
 /** 0 → 1 once when [key] changes: how much of a chart has drawn in. */
 @Composable
 fun rememberReveal(key: Any?): Float {
-    val a = remember { Animatable(0f) }
+    val a = remember { Animatable(introFrom(1f)) }
+    // Shown finished when it reappears; drawn in again only when what it shows changes.
+    val drawn = remember { booleanArrayOf(a.value >= 1f) }
     LaunchedEffect(key) {
+        if (drawn[0]) { drawn[0] = false; return@LaunchedEffect }
         a.snapTo(0f)
         a.animateTo(1f, Reveal)
     }

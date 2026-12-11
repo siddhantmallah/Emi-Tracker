@@ -57,7 +57,7 @@ fun Waterfall(steps: List<WaterStep>, modifier: Modifier = Modifier, height: Dp 
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val labelStyle = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
     var picked by remember(steps) { mutableStateOf<Int?>(null) }
-    val reveal = remember(steps) { Animatable(0f) }
+    val reveal = remember(steps) { Animatable(introFrom(1f)) }
     LaunchedEffect(steps) { reveal.animateTo(1f, tween(320 * steps.size + 300, easing = FastOutSlowInEasing)) }
     val focus by animateFloatAsState(if (picked == null) 0f else 1f, tween(260), label = "focus")
 

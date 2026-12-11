@@ -2,19 +2,20 @@
 
 package com.loanly.app.ui.screens
 
-import com.loanly.app.ui.components.SpendMeter
-import androidx.compose.foundation.layout.widthIn
-import com.loanly.app.ui.components.LocalRailPadding
-import com.loanly.app.ui.components.Panes
-import com.loanly.app.ui.components.ReadableWidth
-import com.loanly.app.ui.components.WideWidth
-import com.loanly.app.ui.components.WidthClass
-import com.loanly.app.ui.components.widthClass
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,8 +25,14 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -38,13 +45,32 @@ import com.loanly.app.data.DetectedMessage
 import com.loanly.app.data.MessageKind
 import com.loanly.app.data.Region
 import com.loanly.app.data.ReviewState
+import com.loanly.app.domain.BounceGuardReport
+import com.loanly.app.domain.BudgetReport
+import com.loanly.app.domain.CardTracker
+import com.loanly.app.domain.CardsOverview
+import com.loanly.app.domain.ContextEngine
 import com.loanly.app.domain.DueItem
 import com.loanly.app.domain.FinanceSummary
+import com.loanly.app.domain.GuardLevel
+import com.loanly.app.domain.Insight
 import com.loanly.app.domain.InsightsEngine
+import com.loanly.app.domain.Nudge
+import com.loanly.app.domain.NudgeAction
+import com.loanly.app.domain.PayoffPlanner
 import com.loanly.app.domain.Severity
+import com.loanly.app.domain.SpendReport
+import com.loanly.app.domain.Tone
 import com.loanly.app.scan.MessageMatcher
 import com.loanly.app.scan.receivedOn
 import com.loanly.app.ui.components.*
+import com.loanly.app.ui.components.LocalRailPadding
+import com.loanly.app.ui.components.Panes
+import com.loanly.app.ui.components.ReadableWidth
+import com.loanly.app.ui.components.SpendMeter
+import com.loanly.app.ui.components.WideWidth
+import com.loanly.app.ui.components.WidthClass
+import com.loanly.app.ui.components.widthClass
 import com.loanly.app.ui.theme.Bento
 import com.loanly.app.ui.theme.FlowColors
 import com.loanly.app.ui.theme.HeroNumber
@@ -55,8 +81,11 @@ import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.sin
 
 @Composable
 fun DashboardScreen(
@@ -72,10 +101,10 @@ fun DashboardScreen(
     onOpenSettings: () -> Unit,
     onOpenCalculator: () -> Unit,
     onOpenSpending: () -> Unit,
-    spend: com.loanly.app.domain.SpendReport?,
-    guard: com.loanly.app.domain.BounceGuardReport?,
+    spend: SpendReport?,
+    guard: BounceGuardReport?,
     onOpenGuard: () -> Unit,
-    budgets: com.loanly.app.domain.BudgetReport? = null,
+    budgets: BudgetReport? = null,
     onOpenBudgets: () -> Unit = {},
     onTickDue: (DueItem) -> Unit,
     autoTracking: Boolean,
@@ -87,6 +116,10 @@ fun DashboardScreen(
     onSignIn: () -> Unit,
     askAnalytics: Boolean,
     onAnswerAnalytics: (Boolean) -> Unit,
+    cards: CardsOverview? = null,
+    onOpenCard: (Long) -> Unit = {},
+    lookouts: List<Nudge> = emptyList(),
+    onNudge: (NudgeAction) -> Unit = {},
 ) {
     val bottomBar = LocalBottomBarPadding.current
     val wide = widthClass() == WidthClass.EXPANDED
@@ -105,15 +138,16 @@ fun DashboardScreen(
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomBar + 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Header(region, onRegionChange, onAddLoan, onAddExpense, onAddIncome, onOpenSettings, onOpenMessages, onOpenCalculator, context = summary?.let { com.loanly.app.domain.ContextEngine.headline(it) })
+        Header(region, onRegionChange, onAddLoan, onAddExpense, onAddIncome, onOpenSettings, onOpenMessages, onOpenCalculator, context = summary?.let { ContextEngine.headline(it) })
         if (askAnalytics) AnalyticsConsentTile(onAnswerAnalytics)
         when {
             summary == null -> Box(Modifier.fillMaxWidth().height(320.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            summary.isEmpty -> Welcome(onAddIncome, onAddLoan, onAddExpense, onLoadSample, signedIn, onSignIn)
+            // Cards count as a start too: someone who only tracks cards gets the dashboard.
+            summary.isEmpty && cards?.cards.isNullOrEmpty() -> Welcome(onAddIncome, onAddLoan, onAddExpense, onLoadSample, signedIn, onSignIn)
             else -> BentoGrid(
                 summary, onAddIncome, onAddLoan, onOpenLoan, onOpenExpense, onOpenPlan, onOpenCashFlow,
                 onOpenMessages, onTickDue, autoTracking, messages, region, spend, onOpenSpending, guard, onOpenGuard,
-                budgets, onOpenBudgets, wide,
+                budgets, onOpenBudgets, wide, cards, onOpenCard, lookouts, onNudge,
             )
         }
     }
@@ -267,19 +301,28 @@ private fun BentoGrid(
     autoTracking: Boolean,
     messages: List<DetectedMessage>,
     region: Region,
-    spend: com.loanly.app.domain.SpendReport?,
+    spend: SpendReport?,
     onOpenSpending: () -> Unit,
-    guard: com.loanly.app.domain.BounceGuardReport?,
+    guard: BounceGuardReport?,
     onOpenGuard: () -> Unit,
-    budgets: com.loanly.app.domain.BudgetReport?,
+    budgets: BudgetReport?,
     onOpenBudgets: () -> Unit,
     wide: Boolean = false,
+    cards: CardsOverview? = null,
+    onOpenCard: (Long) -> Unit = {},
+    lookouts: List<Nudge> = emptyList(),
+    onNudge: (NudgeAction) -> Unit = {},
 ) {
     // A bounce on the way goes above everything else; a calm guard sits lower down.
-    val urgentGuard = guard?.worst?.level?.let { it == com.loanly.app.domain.GuardLevel.SHORT || it == com.loanly.app.domain.GuardLevel.TIGHT } == true
-    val insights = remember(s) { InsightsEngine.generate(s).filter { it.severity != Severity.GOOD } }
-    val dues = remember(s, messages) {
-        (s.upcomingDues(30) + billsFromMessages(messages, s.today)).sortedWith(compareBy<DueItem> { it.date }.thenByDescending { it.amount })
+    val urgentGuard = guard?.worst?.level?.let { it == GuardLevel.SHORT || it == GuardLevel.TIGHT } == true
+    val insights = remember(s, Fmt.region) { InsightsEngine.generate(s).filter { it.severity != Severity.GOOD } }
+    val dues = remember(s, messages, cards) {
+        // Tracked cards bring their own bills; SMS bills fill in for banks without a card added.
+        // A bank's bill SMS shows on its own only when none of that bank's cards are tracked.
+        val tracked = cards?.cards.orEmpty().mapNotNull { CardTracker.issuerKey(it.card.issuer) }.toSet()
+        val cardDues = cards?.let { CardTracker.dues(it, s.today) }.orEmpty().filter { it.daysAway <= 30 }
+        val smsBills = billsFromMessages(messages.filter { CardTracker.issuerKey(it.lender ?: it.sender) !in tracked }, s.today)
+        (s.upcomingDues(30) + cardDues + smsBills).sortedWith(compareBy<DueItem> { it.date }.thenByDescending { it.amount })
     }
     val reviewCount = remember(messages) { messages.count { it.state == ReviewState.NEW } }
 
@@ -301,10 +344,13 @@ private fun BentoGrid(
         }
         DebtFreeTile(s, Modifier.weight(1f).fillMaxHeight().popIn(3), onOpenPlan, onAddLoan)
     }
+    // Money slipping away unnoticed: a longer loan, bank fees, a yearly bill, a card statement.
+    if (lookouts.isNotEmpty()) ContextRail(lookouts, onNudge, Modifier.popIn(4), title = "Worth a look")
     budgets?.let { BudgetAlertTile(it, onOpenBudgets, Modifier.popIn(4)) }
     insights.firstOrNull()?.let { InsightTile(it, Modifier.popIn(4), onOpenPlan) }
     UpNextTile(dues, Modifier.popIn(5), onTickDue) { d ->
         when {
+            d.cardId != null -> onOpenCard(d.cardId)
             d.refId < 0 -> onOpenMessages()
             d.isLoan -> onOpenLoan(d.refId)
             else -> onOpenExpense(d.refId)
@@ -342,7 +388,7 @@ private fun BentoGrid(
 @Composable
 private fun HeroTile(s: FinanceSummary, modifier: Modifier, onOpen: () -> Unit) {
     val g = LocalGlass.current
-    val month = s.today.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)
+    val month = s.today.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
     BentoTile(modifier.fillMaxWidth(), color = g.heroColor, contentColor = g.onHero, onClick = onOpen, onClickLabel = "Open cash flow", padding = 20.dp) {
         Text("Free cash · $month", style = MaterialTheme.typography.labelLarge, color = g.heroMuted)
         Spacer(Modifier.height(4.dp))
@@ -423,7 +469,7 @@ private fun HealthTile(s: FinanceSummary, modifier: Modifier, onOpen: () -> Unit
         s.healthScore >= 45 -> Bento.Amber
         else -> Bento.Coral
     }
-    val tile by androidx.compose.animation.animateColorAsState(fill, label = "health")
+    val tile by animateColorAsState(fill, label = "health")
     BentoTile(modifier, color = tile, contentColor = Bento.Ink, onClick = onOpen, onClickLabel = "Open plan", padding = 14.dp) {
         Text("Health score", style = MaterialTheme.typography.labelLarge)
         Spacer(Modifier.height(4.dp))
@@ -465,7 +511,7 @@ private fun DebtFreeTile(s: FinanceSummary, modifier: Modifier, onOpenPlan: () -
     val repaid = if (principal > 0) s.activeLoans.sumOf { it.principalRepaid } / principal else 0.0
     // The total balance month by month until the last EMI, thinned to a few dozen points.
     val curve = remember(s) {
-        val b = com.loanly.app.domain.PayoffPlanner.baseline(s.activeLoans, s.today).balances
+        val b = PayoffPlanner.baseline(s.activeLoans, s.today).balances
         val step = (b.size / 36).coerceAtLeast(1)
         b.filterIndexed { i, _ -> i % step == 0 || i == b.lastIndex }
     }
@@ -496,12 +542,12 @@ private fun DebtFreeTile(s: FinanceSummary, modifier: Modifier, onOpenPlan: () -
  * butter for a heads-up, lavender for an opportunity, lime when things look good.
  */
 @Composable
-private fun InsightTile(insight: com.loanly.app.domain.Insight, modifier: Modifier, onOpen: () -> Unit) {
+private fun InsightTile(insight: Insight, modifier: Modifier, onOpen: () -> Unit) {
     val (tone, label) = when (insight.severity) {
-        com.loanly.app.domain.Severity.CRITICAL -> com.loanly.app.domain.Tone.ALERT to "Needs attention"
-        com.loanly.app.domain.Severity.WARNING -> com.loanly.app.domain.Tone.HEADS_UP to "Heads up"
-        com.loanly.app.domain.Severity.OPPORTUNITY -> com.loanly.app.domain.Tone.TIP to "Opportunity"
-        com.loanly.app.domain.Severity.GOOD -> com.loanly.app.domain.Tone.WIN to "Looking good"
+        Severity.CRITICAL -> Tone.ALERT to "Needs attention"
+        Severity.WARNING -> Tone.HEADS_UP to "Heads up"
+        Severity.OPPORTUNITY -> Tone.TIP to "Opportunity"
+        Severity.GOOD -> Tone.WIN to "Looking good"
     }
     BentoTile(modifier.fillMaxWidth(), color = tone.fill, contentColor = Bento.Ink, onClick = onOpen, onClickLabel = "Open plan", padding = 0.dp) {
         Box(Modifier.fillMaxWidth()) {
@@ -559,7 +605,7 @@ private fun UpNextTile(dues: List<DueItem>, modifier: Modifier, onTickDue: (DueI
 
 @Composable
 private fun DueRow(d: DueItem, ticked: Boolean, onTick: (() -> Unit)?, onClick: () -> Unit) {
-    val rowColor by androidx.compose.animation.animateColorAsState(
+    val rowColor by animateColorAsState(
         if (ticked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background, label = "row",
     )
     Row(
@@ -640,7 +686,7 @@ private fun AnalyticsConsentTile(onAnswer: (Boolean) -> Unit) {
  * really spent this month, by kind. Under it, a line of the last 30 days of spending.
  */
 @Composable
-private fun MoneyFlowCard(s: FinanceSummary, spend: com.loanly.app.domain.SpendReport?, onOpenCashFlow: () -> Unit, onOpenSpending: () -> Unit) {
+private fun MoneyFlowCard(s: FinanceSummary, spend: SpendReport?, onOpenCashFlow: () -> Unit, onOpenSpending: () -> Unit) {
     val hasActual = spend?.hasData == true && spend.thisMonth > 0
     var actual by rememberSaveable { mutableStateOf(false) }
     val showActual = actual && hasActual
@@ -731,7 +777,7 @@ private fun riverLine(s: FinanceSummary): String {
 
 /** What bank messages say was really spent: the last 30 days as a line, leading to the history screen. */
 @Composable
-private fun SpendStrip(spend: com.loanly.app.domain.SpendReport?, onOpen: () -> Unit) {
+private fun SpendStrip(spend: SpendReport?, onOpen: () -> Unit) {
     val has = spend?.hasData == true
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Bento.Ink).clickable(onClickLabel = "Open spending history", onClick = onOpen).padding(14.dp),
@@ -808,48 +854,182 @@ private fun Welcome(
     onSignIn: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        BentoTile(Modifier.fillMaxWidth().popIn(1), color = LocalGlass.current.heroColor, contentColor = LocalGlass.current.onHero, padding = 20.dp) {
-            Box(Modifier.fillMaxWidth()) {
-                Column {
-                    Text("Welcome to", style = MaterialTheme.typography.titleMedium, color = LocalGlass.current.heroMuted)
-                    Text("Budgee", style = MaterialTheme.typography.displaySmall, color = Bento.Lime)
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "Track every EMI and bill, see where your money goes, and get a plan to be debt-free sooner.",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+        WelcomeHero(Modifier.popIn(1))
+        SetupSteps(
+            listOf(
+                SetupStep("What comes in", "Salary and any other money you get each month", Lucide.Banknote, onAddIncome),
+                SetupStep("Your loans", "Home, car, personal, gold: the EMI and what's left", Lucide.Landmark, onAddLoan),
+                SetupStep("Regular bills", "Rent, phone, groceries: the money that always goes", Lucide.ReceiptText, onAddExpense),
+            ),
+            Modifier.popIn(2),
+        )
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).popIn(3), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!signedIn) {
+                SideTile("Restore my data", "Used Budgee before?", Bento.Lavender, Modifier.weight(1f).fillMaxHeight(), onSignIn) {
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) { GoogleG(Modifier.size(18.dp)) }
+                }
+            }
+            SideTile("Look around first", "Try it with sample data", Bento.Sand, Modifier.weight(1f).fillMaxHeight(), onLoadSample) {
+                Box(Modifier.size(36.dp).clip(CircleShape).background(Bento.Ink), contentAlignment = Alignment.Center) {
+                    Icon(Lucide.Sparkles, contentDescription = null, tint = Bento.Lime, modifier = Modifier.size(18.dp))
                 }
             }
         }
-        if (!signedIn) {
-            BentoTile(Modifier.fillMaxWidth().popIn(2), color = Bento.Lime, contentColor = Bento.Ink, onClick = onSignIn, onClickLabel = "Sign in") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Used Budgee before?", style = MaterialTheme.typography.titleMedium)
-                        Text("Sign in with Google to restore your data", style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).popIn(4), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Lucide.ShieldCheck, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "Bank SMS are read on this phone and never uploaded. Backup is yours to turn on.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** The first thing a new user sees: what Budgee will work out for them, with the answers still hidden. */
+@Composable
+private fun WelcomeHero(modifier: Modifier = Modifier) {
+    val glass = LocalGlass.current
+    val t = rememberInfiniteTransition(label = "hero")
+    val drift by t.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(14000, easing = LinearEasing)), label = "drift")
+    // Read only while drawing, so the light moves without recomposing the tile.
+    val sweep = t.animateFloat(-0.4f, 1.4f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "sweep")
+    Box(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(glass.heroColor).drawBehind {
+            val c = Offset(size.width * (0.82f + 0.06f * cos(drift)), size.height * (0.12f + 0.08f * sin(drift)))
+            drawCircle(Brush.radialGradient(listOf(Bento.Lime.copy(alpha = 0.30f), Color.Transparent), c, size.width * 0.75f), size.width * 0.75f, c)
+            val l = Offset(size.width * 0.05f, size.height * 1.05f)
+            drawCircle(Brush.radialGradient(listOf(Bento.Lavender.copy(alpha = 0.16f), Color.Transparent), l, size.width * 0.6f), size.width * 0.6f, l)
+            val step = 18.dp.toPx()
+            var y = step / 2
+            while (y < size.height) {
+                var x = step / 2
+                while (x < size.width) {
+                    val d = (Offset(x, y) - c).getDistance() / size.width
+                    drawCircle(Color.White.copy(alpha = (0.10f - d * 0.09f).coerceAtLeast(0.015f)), 1.1.dp.toPx(), Offset(x, y))
+                    x += step
+                }
+                y += step
+            }
+        },
+    ) {
+        Column(Modifier.padding(22.dp)) {
+            Text(
+                "3 STEPS  ·  ABOUT 2 MINUTES",
+                style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp,
+                color = Bento.Ink,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(Bento.Lime).padding(horizontal = 10.dp, vertical = 5.dp),
+            )
+            Spacer(Modifier.height(18.dp))
+            Text("Let's find your", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp, color = glass.onHero)
+            Text("debt-free date.", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp, color = Bento.Lime)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Tell Budgee what comes in and what goes out. It does the maths, reads your bank SMS and keeps every due date in view.",
+                style = MaterialTheme.typography.bodyMedium, color = glass.heroMuted,
+            )
+            Spacer(Modifier.height(18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LockedStat("Debt-free", "Mar 20••", Modifier.weight(1f)) { sweep.value }
+                LockedStat("Free cash", "${Fmt.symbol}••,•••", Modifier.weight(1f)) { sweep.value - 0.25f }
+                LockedStat("Next due", "•• Dec", Modifier.weight(1f)) { sweep.value - 0.5f }
+            }
+        }
+    }
+}
+
+/** A stat the user unlocks by finishing setup: blurred, with light passing over it. */
+@Composable
+private fun LockedStat(label: String, value: String, modifier: Modifier, sweep: () -> Float) {
+    Column(
+        modifier.clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.07f))
+            .drawWithContent {
+                drawContent()
+                val x = size.width * sweep()
+                drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.10f), Color.Transparent), Offset(x - size.width * 0.4f, 0f), Offset(x + size.width * 0.4f, size.height)))
+            }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = LocalGlass.current.heroMuted)
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = LocalGlass.current.onHero, maxLines = 1, modifier = Modifier.weight(1f, fill = false).blur(5.dp))
+            Spacer(Modifier.width(4.dp))
+            Icon(Lucide.Lock, contentDescription = null, tint = LocalGlass.current.heroMuted, modifier = Modifier.size(12.dp))
+        }
+    }
+}
+
+private class SetupStep(val title: String, val body: String, val icon: ImageVector, val onClick: () -> Unit)
+
+/** The three setup steps as one connected path. */
+@Composable
+private fun SetupSteps(steps: List<SetupStep>, modifier: Modifier = Modifier) {
+    BentoTile(modifier.fillMaxWidth(), padding = 0.dp) {
+        Column(Modifier.padding(vertical = 8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Set up Budgee", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("Any order", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            val line = MaterialTheme.colorScheme.outlineVariant
+            steps.forEachIndexed { i, st ->
+                val first = i == 0
+                Row(
+                    Modifier.fillMaxWidth().height(IntrinsicSize.Min)
+                        .clickable(onClickLabel = st.title, role = Role.Button, onClick = st.onClick)
+                        .padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.width(36.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            val x = size.width / 2
+                            val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
+                            if (i > 0) drawLine(line, Offset(x, 0f), Offset(x, size.height / 2 - 18.dp.toPx()), 2.dp.toPx(), pathEffect = dash)
+                            if (i < steps.lastIndex) drawLine(line, Offset(x, size.height / 2 + 18.dp.toPx()), Offset(x, size.height), 2.dp.toPx(), pathEffect = dash)
+                        }
+                        Box(
+                            Modifier.size(36.dp).clip(CircleShape)
+                                .background(if (first) Bento.Lime else Color.Transparent)
+                                .then(if (first) Modifier else Modifier.border(2.dp, line, CircleShape)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(st.icon, contentDescription = null, tint = if (first) Bento.Ink else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                        }
                     }
-                    Icon(Lucide.ArrowRight, contentDescription = null)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f).padding(vertical = 16.dp)) {
+                        Text(st.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(st.body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    if (first) {
+                        Text(
+                            "Start", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Bento.Ink,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(Bento.Lime).padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    } else {
+                        Icon(Lucide.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
-        StepCard(1, "Add your monthly income", Lucide.Banknote, Modifier.popIn(3), onAddIncome)
-        StepCard(2, "Add your loans & EMIs", Lucide.Landmark, Modifier.popIn(4), onAddLoan)
-        StepCard(3, "Add monthly expenses", Lucide.ReceiptText, Modifier.popIn(5), onAddExpense)
-        TextButton(onClick = onLoadSample, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Explore with sample data") }
     }
 }
 
 @Composable
-private fun StepCard(step: Int, label: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
-    AppCard(modifier, onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(icon, MaterialTheme.colorScheme.onSurface)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Step $step", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+private fun SideTile(title: String, body: String, color: Color, modifier: Modifier, onClick: () -> Unit, badge: @Composable () -> Unit) {
+    BentoTile(modifier, color = color, contentColor = Bento.Ink, onClick = onClick, onClickLabel = title) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                badge()
+                Spacer(Modifier.weight(1f))
+                Icon(Lucide.ArrowUpRight, contentDescription = null, modifier = Modifier.size(20.dp))
             }
-            Icon(Lucide.ChevronRight, contentDescription = null)
+            Spacer(Modifier.height(18.dp))
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(body, style = MaterialTheme.typography.bodySmall, color = Bento.Ink.copy(alpha = 0.7f))
         }
     }
 }

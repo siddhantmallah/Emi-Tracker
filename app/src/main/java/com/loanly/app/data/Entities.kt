@@ -83,6 +83,10 @@ data class Loan(
     val dueDay: Int,
     val notes: String = "",
     @ColumnInfo(defaultValue = "") val accountTail: String = "",
+    /** Gold loans: the weight pledged, in grams. */
+    val goldGrams: Double? = null,
+    /** Gold loans: the purity pledged, in karats (22 for most jewellery). */
+    val goldKarat: Int? = null,
 )
 
 enum class PaymentKind(val label: String) {
@@ -158,10 +162,14 @@ enum class MessageKind(val label: String, val loanRelated: Boolean = true) {
     LOAN_CLOSED("Loan closed"),
     LOAN_CHARGE("Penalty / charges"),
     CARD_BILL("Bill due", loanRelated = false),
+    /** The card issuer confirming a bill payment. */
+    CARD_PAYMENT("Card payment", loanRelated = false),
     LOAN_OFFER("Loan offer"),
     SPEND("Spend", loanRelated = false),
     /** Money in, or between own accounts: kept only for the balance it shows. */
     BALANCE("Balance update", loanRelated = false),
+    /** An autopay, e-mandate or standing instruction set up, cancelled, or about to charge. */
+    MANDATE("Autopay", loanRelated = false),
 }
 
 enum class ReviewState {
@@ -207,3 +215,80 @@ data class DetectedMessage(
     val note: String = "",
     val fingerprint: String,
 )
+
+enum class CardNetwork(val label: String) {
+    VISA("Visa"),
+    MASTERCARD("Mastercard"),
+    RUPAY("RuPay"),
+    AMEX("American Express"),
+    DINERS("Diners Club"),
+    OTHER("Other"),
+}
+
+/**
+ * A credit card. Bills and payments come from the issuer's SMS (matched on [issuer] and [last4])
+ * and from what the user enters. [design] is a card finish key, or empty for the issuer's own look.
+ */
+@Entity(tableName = "cards")
+data class CreditCard(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val issuer: String,
+    /** The card's own name, like "Regalia" or "Amazon Pay". */
+    val name: String = "",
+    val last4: String = "",
+    val network: CardNetwork = CardNetwork.OTHER,
+    val creditLimit: Double? = null,
+    /** Day of the month the statement is generated, when known. */
+    val statementDay: Int? = null,
+    /** Day of the month the bill is due, when known. */
+    val dueDay: Int? = null,
+    val design: String = "",
+    val notes: String = "",
+    /** The yearly fee, when the user set it; null means the usual fee for the card, if known. */
+    val annualFee: Double? = null,
+    /** Spend in a card year that waives the fee; null means the card's usual threshold. */
+    val feeWaiverSpend: Double? = null,
+    /** Month (1-12) the annual fee is charged; the card year ends then. */
+    val feeMonth: Int? = null,
+)
+
+/** A statement the user entered by hand. SMS statements are read from the messages instead. */
+@Entity(tableName = "card_bills", indices = [Index("cardId")])
+data class CardBill(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val cardId: Long,
+    val dueDate: LocalDate,
+    val totalDue: Double,
+    val minDue: Double? = null,
+    val statementDate: LocalDate? = null,
+)
+
+/** A payment towards a card the user recorded ("Mark paid", "Paid part"). */
+@Entity(tableName = "card_payments", indices = [Index("cardId")])
+data class CardPayment(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val cardId: Long,
+    val paidOn: LocalDate,
+    val amount: Double,
+    val note: String = "",
+)
+
+/**
+ * Money the user lent to a friend or relative. [returned] grows as it comes back; the loan is
+ * settled when it reaches [amount], or when the user lets the rest go ([closedOn] set).
+ */
+@Entity(tableName = "money_lent")
+data class LentMoney(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val person: String,
+    val amount: Double,
+    val lentOn: LocalDate,
+    /** When they said they'd pay it back, if they did. */
+    val dueOn: LocalDate? = null,
+    val returned: Double = 0.0,
+    val closedOn: LocalDate? = null,
+    val note: String = "",
+) {
+    val left: Double get() = (amount - returned).coerceAtLeast(0.0)
+    val isOpen: Boolean get() = closedOn == null && left >= 1
+}

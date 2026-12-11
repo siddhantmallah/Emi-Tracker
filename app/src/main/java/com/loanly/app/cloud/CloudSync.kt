@@ -5,12 +5,17 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import com.loanly.app.data.CardBill
+import com.loanly.app.data.CardNetwork
+import com.loanly.app.data.CardPayment
+import com.loanly.app.data.CreditCard
 import com.loanly.app.data.Expense
 import com.loanly.app.data.ExpenseCategory
 import com.loanly.app.data.ExpenseKind
 import com.loanly.app.data.Frequency
 import com.loanly.app.data.Income
 import com.loanly.app.data.IncomeType
+import com.loanly.app.data.LentMoney
 import com.loanly.app.data.Loan
 import com.loanly.app.data.LoanPayment
 import com.loanly.app.data.LoanType
@@ -19,6 +24,8 @@ import com.loanly.app.data.PaymentKind
 import com.loanly.app.data.PaymentSource
 import com.loanly.app.data.SettingsStore
 import com.loanly.app.data.Snapshot
+import com.loanly.app.scan.SensitiveText
+import com.loanly.app.scan.withoutCardData
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,7 +75,10 @@ class CloudSync(
     /** Uploads a few seconds after the user stops changing things. */
     fun startAutoSync() {
         scope.launch {
-            combine(repo.loans, repo.expenses, repo.incomes, repo.payments) { _, _, _, _ -> }
+            combine(
+                combine(repo.loans, repo.expenses, repo.incomes, repo.payments) { _, _, _, _ -> },
+                combine(repo.cards, repo.cardBills, repo.cardPayments, repo.lent) { _, _, _, _ -> },
+            ) { _, _ -> }
                 .drop(1)
                 .debounce(4_000)
                 .collect {
@@ -102,7 +112,7 @@ class CloudSync(
     suspend fun pullIfNewer(uid: String) {
         if (_state.value.conflict) return
         val doc = runCatching { userDoc(uid)?.get()?.await() }.getOrNull() ?: return
-        if (!doc.exists() || doc.getString("device") == settings.deviceId()) return
+        if (!doc.exists() || doc.getString("device") == settings.deviceId().clean(100)) return
         val savedAt = doc.getTimestamp("updatedAt")?.toDate()?.time ?: return
         if (savedAt > settings.settings.first().lastSyncAt) download(uid)
     }
@@ -114,10 +124,14 @@ class CloudSync(
         replace(root.collection("expenses"), snap.expenses.associate { it.id.toString() to it.toMap() })
         replace(root.collection("incomes"), snap.incomes.associate { it.id.toString() to it.toMap() })
         replace(root.collection("payments"), snap.payments.associate { it.id.toString() to it.toMap() })
+        replace(root.collection("cards"), snap.cards.associate { it.id.toString() to it.toMap() })
+        replace(root.collection("cardBills"), snap.cardBills.associate { it.id.toString() to it.toMap() })
+        replace(root.collection("cardPayments"), snap.cardPayments.associate { it.id.toString() to it.toMap() })
+        replace(root.collection("lent"), snap.lent.associate { it.id.toString() to it.toMap() })
         root.set(
             mapOf(
                 "updatedAt" to FieldValue.serverTimestamp(), "count" to snap.size, "schema" to SCHEMA,
-                "device" to settings.deviceId(),
+                "device" to settings.deviceId().clean(100),
             ),
             SetOptions.merge(),
         ).await()
@@ -130,6 +144,10 @@ class CloudSync(
             expenses = root.collection("expenses").get().await().documents.mapNotNull { it.toExpense() },
             incomes = root.collection("incomes").get().await().documents.mapNotNull { it.toIncome() },
             payments = root.collection("payments").get().await().documents.mapNotNull { it.toPayment() },
+            cards = root.collection("cards").get().await().documents.mapNotNull { it.toCard() },
+            cardBills = root.collection("cardBills").get().await().documents.mapNotNull { it.toCardBill() },
+            cardPayments = root.collection("cardPayments").get().await().documents.mapNotNull { it.toCardPayment() },
+            lent = root.collection("lent").get().await().documents.mapNotNull { it.toLent() },
         )
         restoring = true
         try {
@@ -143,7 +161,7 @@ class CloudSync(
     /** Removes everything stored for [uid]; used before deleting the account. */
     suspend fun deleteRemote(uid: String) = run {
         val root = userDoc(uid) ?: return@run
-        listOf("loans", "expenses", "incomes", "payments").forEach { replace(root.collection(it), emptyMap()) }
+        listOf("loans", "expenses", "incomes", "payments", "cards", "cardBills", "cardPayments", "lent").forEach { replace(root.collection(it), emptyMap()) }
         root.delete().await()
     }
 
@@ -181,25 +199,32 @@ class CloudSync(
 // --- Mapping ---------------------------------------------------------------------------------
 // Plain maps instead of reflection, so R8 can shrink the entities freely.
 
+/*
+ * Text is cleaned before upload, the same way firestore.rules checks it: no run of 13 or more
+ * digits (a card number, or anything that looks like one) and no longer than the rules allow.
+ * The copy on the phone keeps what the user typed.
+ */
+private fun String.clean(max: Int) = SensitiveText.scrub(this).take(max)
+
 private fun Loan.toMap() = mapOf(
-    "name" to name, "lender" to lender, "type" to type.name, "principal" to principal, "annualRate" to annualRate,
+    "name" to name.clean(120), "lender" to lender.clean(120), "type" to type.name, "principal" to principal, "annualRate" to annualRate,
     "emi" to emi, "tenureMonths" to tenureMonths, "startDate" to startDate.toEpochDay(), "dueDay" to dueDay,
-    "notes" to notes, "accountTail" to accountTail,
+    "notes" to notes.clean(2000), "accountTail" to accountTail.clean(8), "goldGrams" to goldGrams, "goldKarat" to goldKarat,
 )
 
 private fun Expense.toMap() = mapOf(
-    "name" to name, "category" to category.name, "kind" to kind.name, "amount" to amount, "frequency" to frequency.name,
+    "name" to name.clean(120), "category" to category.name, "kind" to kind.name, "amount" to amount, "frequency" to frequency.name,
     "dueDay" to dueDay, "startDate" to startDate.toEpochDay(), "tenureMonths" to tenureMonths, "autoDebit" to autoDebit,
-    "notes" to notes,
+    "notes" to notes.clean(2000),
 )
 
 private fun Income.toMap() = mapOf(
-    "source" to source, "type" to type.name, "amount" to amount, "creditDay" to creditDay, "notes" to notes,
+    "source" to source.clean(120), "type" to type.name, "amount" to amount, "creditDay" to creditDay, "notes" to notes.clean(2000),
 )
 
 private fun LoanPayment.toMap() = mapOf(
     "loanId" to loanId, "kind" to kind.name, "instalment" to instalment, "paidOn" to paidOn.toEpochDay(),
-    "amount" to amount, "source" to source.name, "note" to note,
+    "amount" to amount, "source" to source.name, "note" to note.clean(500),
 )
 
 private fun DocumentSnapshot.id() = id.toLongOrNull()
@@ -215,7 +240,7 @@ private fun DocumentSnapshot.toLoan(): Loan? = runCatching {
         id = id()!!, name = str("name"), lender = str("lender"), type = enum("type", LoanType.OTHER),
         principal = dbl("principal")!!, annualRate = dbl("annualRate")!!, emi = dbl("emi")!!,
         tenureMonths = int("tenureMonths")!!, startDate = date("startDate")!!, dueDay = int("dueDay")!!,
-        notes = str("notes"), accountTail = str("accountTail"),
+        notes = str("notes"), accountTail = str("accountTail"), goldGrams = dbl("goldGrams"), goldKarat = int("goldKarat"),
     )
 }.getOrNull()
 
@@ -241,5 +266,50 @@ private fun DocumentSnapshot.toPayment(): LoanPayment? = runCatching {
         id = id()!!, loanId = (get("loanId") as Number).toLong(), kind = enum("kind", PaymentKind.EMI),
         instalment = int("instalment"), paidOn = date("paidOn")!!, amount = dbl("amount"),
         source = enum("source", PaymentSource.MANUAL), note = str("note"),
+    )
+}.getOrNull()
+
+private fun CreditCard.toMap() = withoutCardData().run { mapOf(
+    "issuer" to issuer, "name" to name, "last4" to last4, "network" to network.name, "creditLimit" to creditLimit,
+    "statementDay" to statementDay, "dueDay" to dueDay, "design" to design, "notes" to notes,
+    "annualFee" to annualFee, "feeWaiverSpend" to feeWaiverSpend, "feeMonth" to feeMonth,
+) }
+
+private fun CardBill.toMap() = mapOf(
+    "cardId" to cardId, "dueDate" to dueDate.toEpochDay(), "totalDue" to totalDue, "minDue" to minDue,
+    "statementDate" to statementDate?.toEpochDay(),
+)
+
+private fun CardPayment.toMap() = mapOf("cardId" to cardId, "paidOn" to paidOn.toEpochDay(), "amount" to amount, "note" to note.clean(500))
+
+private fun DocumentSnapshot.toCard(): CreditCard? = runCatching {
+    CreditCard(
+        id = id()!!, issuer = str("issuer"), name = str("name"), last4 = str("last4"),
+        network = enum("network", CardNetwork.OTHER), creditLimit = dbl("creditLimit"),
+        statementDay = int("statementDay"), dueDay = int("dueDay"), design = str("design"), notes = str("notes"),
+        annualFee = dbl("annualFee"), feeWaiverSpend = dbl("feeWaiverSpend"), feeMonth = int("feeMonth"),
+    )
+}.getOrNull()
+
+private fun DocumentSnapshot.toCardBill(): CardBill? = runCatching {
+    CardBill(
+        id = id()!!, cardId = (get("cardId") as Number).toLong(), dueDate = date("dueDate")!!, totalDue = dbl("totalDue")!!,
+        minDue = dbl("minDue"), statementDate = date("statementDate"),
+    )
+}.getOrNull()
+
+private fun DocumentSnapshot.toCardPayment(): CardPayment? = runCatching {
+    CardPayment(id = id()!!, cardId = (get("cardId") as Number).toLong(), paidOn = date("paidOn")!!, amount = dbl("amount")!!, note = str("note"))
+}.getOrNull()
+
+private fun LentMoney.toMap() = mapOf(
+    "person" to person.clean(80), "amount" to amount, "lentOn" to lentOn.toEpochDay(), "dueOn" to dueOn?.toEpochDay(),
+    "returned" to returned, "closedOn" to closedOn?.toEpochDay(), "note" to note.clean(500),
+)
+
+private fun DocumentSnapshot.toLent(): LentMoney? = runCatching {
+    LentMoney(
+        id = id()!!, person = str("person"), amount = dbl("amount")!!, lentOn = date("lentOn")!!, dueOn = date("dueOn"),
+        returned = dbl("returned") ?: 0.0, closedOn = date("closedOn"), note = str("note"),
     )
 }.getOrNull()

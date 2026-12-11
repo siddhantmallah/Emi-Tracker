@@ -20,6 +20,8 @@ data class DueItem(
     val refId: Long,
     /** For a loan EMI: the instalment number, so it can be ticked from the list. */
     val instalment: Int? = null,
+    /** For a credit card bill: the card. */
+    val cardId: Long? = null,
 )
 
 /** Everything the dashboard, insights and reminders need, computed once per data change. */

@@ -1,7 +1,5 @@
 package com.loanly.app.scan
 
-import kotlinx.coroutines.flow.first
-import com.loanly.app.data.DetectedMessage
 import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -16,17 +14,23 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.loanly.app.LoanlyApp
+import com.loanly.app.data.DetectedMessage
 import com.loanly.app.data.IncomingMessage
 import com.loanly.app.data.LoanlyRepository
 import com.loanly.app.data.MessageSource
+import com.loanly.app.domain.NotifyRules
+import com.loanly.app.reminders.BudgetAlerts
+import com.loanly.app.reminders.Notifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
 data class ScanState(
@@ -79,8 +83,15 @@ class MessageScanner(private val context: Context, private val repo: LoanlyRepos
     }
 
     suspend fun scan(): Int = mutex.withLock {
+        maskStoredOnce()
         runCatching { repo.backfillMerchants() }
         scanLocked()
+    }
+
+    /** Masks card data in messages stored before masking caught it. Runs on every open until done, with or without SMS access. */
+    private suspend fun maskStoredOnce() {
+        if (prefs.getInt(KEY_MASKED, 0) >= MASK_VERSION) return
+        runCatching { repo.maskStoredMessages() }.onSuccess { prefs.edit { putInt(KEY_MASKED, MASK_VERSION) } }
     }
 
     /** Undo what SMS changed and read the whole history again with the current rules. */
@@ -116,13 +127,18 @@ class MessageScanner(private val context: Context, private val repo: LoanlyRepos
         }
         _state.update { it.copy(smsAccess = true, scanning = true, error = null) }
         return try {
-            val since = prefs.getLong(KEY_LAST_SMS, 0).takeIf { it > 0 }
+            // A newer reader keeps kinds of message the old one dropped: read the history once more.
+            // Messages already stored are skipped by their fingerprint.
+            val reread = prefs.getInt(KEY_PARSER, 0) < PARSER_VERSION
+            val last = prefs.getLong(KEY_LAST_SMS, 0)
+            val since = last.takeIf { it > 0 && !reread }
                 ?: (System.currentTimeMillis() - TimeUnit.DAYS.toMillis(HISTORY_DAYS))
             val messages = withContext(Dispatchers.IO) { readInbox(since) }
             val found = repo.ingest(messages)
             val now = System.currentTimeMillis()
             prefs.edit {
-                putLong(KEY_LAST_SMS, messages.maxOfOrNull { it.receivedAt } ?: since)
+                putLong(KEY_LAST_SMS, maxOf(last, messages.maxOfOrNull { it.receivedAt } ?: since))
+                putInt(KEY_PARSER, PARSER_VERSION)
                 putLong(KEY_LAST_SCAN, now)
                 putInt(KEY_LAST_READ, messages.size)
                 putInt(KEY_LAST_FOUND, found)
@@ -161,6 +177,12 @@ class MessageScanner(private val context: Context, private val repo: LoanlyRepos
     companion object {
         const val HISTORY_DAYS = 180L
         private const val KEY_LAST_SMS = "last_sms_at"
+        private const val KEY_PARSER = "parser_version"
+        private const val KEY_MASKED = "masked_version"
+        /** Bump when [SensitiveText.mask] starts catching more, so stored messages are masked again. */
+        private const val MASK_VERSION = 1
+        /** Bump when the parser starts keeping messages it used to skip (2: card payments, 3: fees not marked "debited", 4: autopay mandates, 5: autopay charges and more bank formats). */
+        private const val PARSER_VERSION = 5
         private const val KEY_LAST_SCAN = "last_scan_at"
         private const val KEY_LAST_READ = "last_read"
         private const val KEY_LAST_FOUND = "last_found"
@@ -178,17 +200,17 @@ class MessageWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             val at = inputData.getLong(KEY_AT, System.currentTimeMillis())
             val rows = c.scanner.ingestOne(source, inputData.getString(KEY_SENDER).orEmpty(), body, at)
             // Only news: a message more than a day old (a late email, say) isn't worth a buzz.
-            if (rows.isNotEmpty() && System.currentTimeMillis() - at < java.util.concurrent.TimeUnit.DAYS.toMillis(1)) {
+            if (rows.isNotEmpty() && System.currentTimeMillis() - at < TimeUnit.DAYS.toMillis(1)) {
                 runCatching {
-                    val today = java.time.LocalDate.now()
+                    val today = LocalDate.now()
                     val summary = c.repository.summary(today)
                     val history = c.repository.messages.first().filter { r -> rows.none { it.id == r.id } }
-                    val alerts = rows.mapNotNull { com.loanly.app.domain.NotifyRules.forMessage(it, history, summary) }
-                    com.loanly.app.reminders.Notifier.post(applicationContext, alerts)
+                    val alerts = rows.mapNotNull { NotifyRules.forMessage(it, history, summary) }
+                    Notifier.post(applicationContext, alerts)
                 }
             }
             // A new debit may have pushed a budget over a line.
-            runCatching { com.loanly.app.reminders.BudgetAlerts.check(applicationContext) }
+            runCatching { BudgetAlerts.check(applicationContext) }
             Result.success()
         } catch (e: Exception) {
             if (runAttemptCount < 3) Result.retry() else Result.success()
@@ -205,7 +227,7 @@ class MessageWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         fun enqueue(context: Context, source: MessageSource, sender: String, body: String, receivedAt: Long) {
             val request = OneTimeWorkRequestBuilder<MessageWorker>()
                 .setInputData(
-                    workDataOf(KEY_SOURCE to source.name, KEY_SENDER to sender, KEY_BODY to body.take(2_000), KEY_AT to receivedAt),
+                    workDataOf(KEY_SOURCE to source.name, KEY_SENDER to sender, KEY_BODY to SensitiveText.mask(body).take(2_000), KEY_AT to receivedAt),
                 )
                 .build()
             WorkManager.getInstance(context).enqueue(request)

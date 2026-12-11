@@ -25,10 +25,19 @@ class Converters {
 }
 
 @Database(
-    entities = [Loan::class, Expense::class, Income::class, LoanPayment::class, DetectedMessage::class],
-    version = 3,
+    entities = [
+        Loan::class, Expense::class, Income::class, LoanPayment::class, DetectedMessage::class,
+        CreditCard::class, CardBill::class, CardPayment::class, LentMoney::class,
+    ],
+    version = 5,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 2, to = 3, spec = LoanlyDatabase.DropOutstandingOverride::class)],
+    autoMigrations = [
+        AutoMigration(from = 2, to = 3, spec = LoanlyDatabase.DropOutstandingOverride::class),
+        // v4: credit cards, their entered bills and payments.
+        AutoMigration(from = 3, to = 4),
+        // v5: money lent, card fee terms, and the gold pledged against a gold loan.
+        AutoMigration(from = 4, to = 5),
+    ],
 )
 @TypeConverters(Converters::class)
 abstract class LoanlyDatabase : RoomDatabase() {
@@ -37,6 +46,8 @@ abstract class LoanlyDatabase : RoomDatabase() {
     abstract fun incomeDao(): IncomeDao
     abstract fun paymentDao(): PaymentDao
     abstract fun messageDao(): MessageDao
+    abstract fun cardDao(): CardDao
+    abstract fun lentDao(): LentDao
 
     /** v3: the entered balance became a balance-correction payment, so the column went unused. */
     @DeleteColumn(tableName = "loans", columnName = "outstandingOverride")

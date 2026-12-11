@@ -137,6 +137,9 @@ interface MessageDao {
     @Query("SELECT COUNT(*) > 0 FROM detected_messages WHERE fingerprint IN (:fingerprints)")
     suspend fun anyExists(fingerprints: List<String>): Boolean
 
+    @Query("SELECT * FROM detected_messages")
+    suspend fun allMessages(): List<DetectedMessage>
+
     /** SMS rows a re-read may forget: everything except what the user applied or dismissed by hand. */
     @Query(
         "SELECT * FROM detected_messages WHERE source = 'SMS' AND state != 'DISMISSED' " +
@@ -154,5 +157,77 @@ interface MessageDao {
     suspend fun unlinkLoan(loanId: Long)
 
     @Query("DELETE FROM detected_messages")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface CardDao {
+    @Query("SELECT * FROM cards ORDER BY issuer, name, last4")
+    fun observeCards(): Flow<List<CreditCard>>
+
+    @Query("SELECT * FROM card_bills ORDER BY dueDate")
+    fun observeBills(): Flow<List<CardBill>>
+
+    @Query("SELECT * FROM card_payments ORDER BY paidOn, id")
+    fun observePayments(): Flow<List<CardPayment>>
+
+    @Query("SELECT * FROM cards")
+    suspend fun getCards(): List<CreditCard>
+
+    @Query("SELECT * FROM card_bills")
+    suspend fun getBills(): List<CardBill>
+
+    @Query("SELECT * FROM card_payments")
+    suspend fun getPayments(): List<CardPayment>
+
+    @Upsert
+    suspend fun upsert(card: CreditCard): Long
+
+    @Upsert
+    suspend fun upsertBill(bill: CardBill): Long
+
+    @Insert
+    suspend fun insertPayment(payment: CardPayment): Long
+
+    @Query("DELETE FROM card_payments WHERE id = :id")
+    suspend fun deletePayment(id: Long)
+
+    @Query("DELETE FROM card_bills WHERE id = :id")
+    suspend fun deleteBill(id: Long)
+
+    @Query("DELETE FROM cards WHERE id = :id")
+    suspend fun deleteCard(id: Long)
+
+    @Query("DELETE FROM card_bills WHERE cardId = :cardId")
+    suspend fun deleteBillsFor(cardId: Long)
+
+    @Query("DELETE FROM card_payments WHERE cardId = :cardId")
+    suspend fun deletePaymentsFor(cardId: Long)
+
+    @Query("DELETE FROM cards")
+    suspend fun deleteAllCards()
+
+    @Query("DELETE FROM card_bills")
+    suspend fun deleteAllBills()
+
+    @Query("DELETE FROM card_payments")
+    suspend fun deleteAllPayments()
+}
+
+@Dao
+interface LentDao {
+    @Query("SELECT * FROM money_lent ORDER BY lentOn DESC, id DESC")
+    fun observe(): Flow<List<LentMoney>>
+
+    @Query("SELECT * FROM money_lent")
+    suspend fun getAll(): List<LentMoney>
+
+    @Upsert
+    suspend fun upsert(lent: LentMoney): Long
+
+    @Query("DELETE FROM money_lent WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM money_lent")
     suspend fun deleteAll()
 }

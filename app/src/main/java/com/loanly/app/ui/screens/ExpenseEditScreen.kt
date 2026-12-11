@@ -42,21 +42,24 @@ fun ExpenseEditScreen(
     onSave: (Expense) -> Unit,
     onDelete: (Expense) -> Unit,
     onBack: () -> Unit,
+    /** A new expense filled in for the user to check, like a yearly bill found in last year's messages. */
+    draft: Expense? = null,
 ) {
-    var name by rememberSaveable { mutableStateOf(existing?.name ?: "") }
-    var category by rememberSaveable { mutableStateOf(existing?.category ?: ExpenseCategory.GROCERIES) }
-    var categoryTouched by rememberSaveable { mutableStateOf(existing != null) }
+    val start = existing ?: draft
+    var name by rememberSaveable { mutableStateOf(start?.name ?: "") }
+    var category by rememberSaveable { mutableStateOf(start?.category ?: ExpenseCategory.GROCERIES) }
+    var categoryTouched by rememberSaveable { mutableStateOf(start != null) }
     var autoPicked by remember { mutableStateOf(false) }
-    var kind by rememberSaveable { mutableStateOf(existing?.kind ?: category.defaultKind) }
-    var amount by rememberSaveable { mutableStateOf(existing?.amount?.let(Fmt::plain) ?: "") }
-    var frequency by rememberSaveable { mutableStateOf(existing?.frequency ?: Frequency.MONTHLY) }
-    var frequencyTouched by rememberSaveable { mutableStateOf(existing != null) }
-    var dueDay by rememberSaveable { mutableIntStateOf(existing?.dueDay ?: LocalDate.now().dayOfMonth) }
-    var startDate by rememberSaveable { mutableStateOf(existing?.startDate ?: LocalDate.now()) }
-    var tenure by rememberSaveable { mutableStateOf(existing?.tenureMonths?.toString() ?: "") }
-    var autoDebit by rememberSaveable { mutableStateOf(existing?.autoDebit ?: false) }
-    var notes by rememberSaveable { mutableStateOf(existing?.notes ?: "") }
-    var more by rememberSaveable { mutableStateOf(existing?.tenureMonths != null || !existing?.notes.isNullOrBlank()) }
+    var kind by rememberSaveable { mutableStateOf(start?.kind ?: category.defaultKind) }
+    var amount by rememberSaveable { mutableStateOf(start?.amount?.let(Fmt::plain) ?: "") }
+    var frequency by rememberSaveable { mutableStateOf(start?.frequency ?: Frequency.MONTHLY) }
+    var frequencyTouched by rememberSaveable { mutableStateOf(start != null) }
+    var dueDay by rememberSaveable { mutableIntStateOf(start?.dueDay ?: LocalDate.now().dayOfMonth) }
+    var startDate by rememberSaveable { mutableStateOf(start?.startDate ?: LocalDate.now()) }
+    var tenure by rememberSaveable { mutableStateOf(start?.tenureMonths?.toString() ?: "") }
+    var autoDebit by rememberSaveable { mutableStateOf(start?.autoDebit ?: false) }
+    var notes by rememberSaveable { mutableStateOf(start?.notes ?: "") }
+    var more by rememberSaveable { mutableStateOf(start?.tenureMonths != null || !start?.notes.isNullOrBlank()) }
     var showErrors by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 

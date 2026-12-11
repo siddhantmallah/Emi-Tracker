@@ -58,6 +58,11 @@ fun CashFlowScreen(
     onNudge: (NudgeAction) -> Unit = {},
     spend: com.loanly.app.domain.SpendReport? = null,
     onOpenSpending: () -> Unit = {},
+    /** Monthly cost of the subscriptions found, and money lent still out: null while working out. */
+    subscriptionsMonthly: Double? = null,
+    lentOut: Double? = null,
+    onOpenSubscriptions: () -> Unit = {},
+    onOpenLent: () -> Unit = {},
 ) {
     val pager = rememberPagerState { 2 }
     val scope = rememberCoroutineScope()
@@ -87,7 +92,9 @@ fun CashFlowScreen(
             } else {
                 HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
                     val listPad = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = padding.calculateBottomPadding() + 120.dp)
-                    if (page == 0) SpendingPage(summary, listPad, onAddExpense, onEditExpense, onNudge, spend, onOpenSpending)
+                    if (page == 0) SpendingPage(summary, listPad, onAddExpense, onEditExpense, onNudge, spend, onOpenSpending) {
+                        ShortcutPair(subscriptionsMonthly, lentOut, onOpenSubscriptions, onOpenLent, Modifier.popIn(2))
+                    }
                     else IncomePage(summary, listPad, onAddIncome, onEditIncome, onNudge)
                 }
             }
@@ -106,15 +113,17 @@ private fun SpendingPage(
     onNudge: (NudgeAction) -> Unit,
     spend: com.loanly.app.domain.SpendReport?,
     onOpenSpending: () -> Unit,
+    shortcuts: @Composable () -> Unit,
 ) {
     var showEnded by rememberSaveable { mutableStateOf(false) }
-    val nudges = remember(s) { ContextEngine.forExpenses(s) }
+    val nudges = remember(s, Fmt.region) { ContextEngine.forExpenses(s) }
     val marks = remember(s) { monthMarks(s) }
-    val payday = remember(s) { ContextEngine.mainIncome(s)?.let { s.today.withDayOfMonth(minOf(it.creditDay, s.today.lengthOfMonth())) } }
+    val payday = remember(s, Fmt.region) { ContextEngine.mainIncome(s)?.let { s.today.withDayOfMonth(minOf(it.creditDay, s.today.lengthOfMonth())) } }
     LazyColumn(contentPadding = pad, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { FlowHero(s, Modifier.popIn(0)) }
         if (nudges.isNotEmpty()) item { ContextRail(nudges, onNudge, Modifier.popIn(1)) }
         item { HistoryTeaser(spend, onOpenSpending, Modifier.popIn(2)) }
+        item { shortcuts() }
         if (s.expenses.isEmpty()) {
             item { EmptyTile(Lucide.ReceiptText, "No bills or expenses yet", "Add rent, bills, groceries, subscriptions and SIPs with their due dates. You'll see your month laid out day by day.", "Add an expense", onAdd) }
             return@LazyColumn
@@ -234,7 +243,7 @@ private data class FlowPart(val label: String, val amount: Double, val color: Co
 @Composable
 private fun FlowBar(parts: List<Pair<Color, Double>>) {
     val shown = parts.filter { it.second > 0 }
-    val anims = remember(shown.size) { shown.map { Animatable(0f) } }
+    val anims = remember(shown.size) { shown.map { Animatable(introFrom(it.second.toFloat().coerceAtLeast(0f))) } }
     LaunchedEffect(shown.map { it.second }) {
         anims.forEachIndexed { i, a ->
             launch {
@@ -337,7 +346,7 @@ private fun IncomePage(
     onEdit: (Long) -> Unit,
     onNudge: (NudgeAction) -> Unit,
 ) {
-    val nudges = remember(s) { ContextEngine.forIncome(s) }
+    val nudges = remember(s, Fmt.region) { ContextEngine.forIncome(s) }
     LazyColumn(contentPadding = pad, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (s.incomes.isEmpty()) {
             item { EmptyTile(Lucide.Banknote, "Add what comes in", "Your salary and any other monthly income. It unlocks your savings rate, EMI burden and payoff plans.", "Add income", onAdd) }
@@ -481,5 +490,24 @@ fun EmptyTile(icon: androidx.compose.ui.graphics.vector.ImageVector, title: Stri
             }
         }
         InkButton(cta, onClick, icon = Lucide.Plus)
+    }
+}
+
+/** Two doors side by side: subscriptions found in bank messages, and money lent to people. */
+@Composable
+private fun ShortcutPair(subs: Double?, lent: Double?, onSubs: () -> Unit, onLent: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        ShortcutTile(Lucide.Repeat, Pastel.Sky, "Subscriptions", subs?.takeIf { it > 0 }?.let { "${Fmt.compact(it)}/mo" } ?: "Autopays & trials", onSubs, Modifier.weight(1f))
+        ShortcutTile(Lucide.HandCoins, Pastel.Butter, "Money lent", lent?.takeIf { it > 0 }?.let { "${Fmt.compact(it)} out" } ?: "Who owes you", onLent, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun ShortcutTile(icon: androidx.compose.ui.graphics.vector.ImageVector, fill: Color, title: String, value: String, onClick: () -> Unit, modifier: Modifier) {
+    BentoTile(modifier, color = fill, contentColor = Bento.Ink, onClick = onClick, onClickLabel = "Open $title", padding = 14.dp) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.height(10.dp))
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text(value, style = MaterialTheme.typography.bodySmall, color = Bento.Ink.copy(alpha = 0.7f), maxLines = 1)
     }
 }

@@ -25,13 +25,12 @@ object Fmt {
     var region: Region
         get() = regionState.value
         set(value) {
-            if (value == regionState.value) return
-            moneyFormat = buildMoneyFormat(value)
             regionState.value = value
         }
 
-    @Volatile
-    private var moneyFormat: NumberFormat = buildMoneyFormat(Region.fromDevice())
+    // One formatter per region; money() looks it up through [region], so reading it in a
+    // composable subscribes to region changes like the other helpers do.
+    private val moneyFormats: Map<Region, NumberFormat> = Region.entries.associateWith(::buildMoneyFormat)
 
     private fun buildMoneyFormat(r: Region): NumberFormat =
         NumberFormat.getCurrencyInstance(r.formatLocale()).apply {
@@ -48,7 +47,7 @@ object Fmt {
     /** The currency symbol for input prefixes: ₹, £, $, €. */
     val symbol: String get() = region.currency.getSymbol(region.formatLocale())
 
-    fun money(value: Double): String = (moneyFormat.clone() as NumberFormat).format(value.roundToLong())
+    fun money(value: Double): String = (moneyFormats.getValue(region).clone() as NumberFormat).format(value.roundToLong())
 
     /** ₹45K, ₹12.5L, ₹1.2Cr in India; £45K, $1.2M, €92.3K elsewhere. */
     fun compact(value: Double): String {

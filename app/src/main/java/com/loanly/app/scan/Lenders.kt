@@ -52,6 +52,7 @@ object Lenders {
         Lender("Citi", listOf("citi", "citibank")),
         Lender("Standard Chartered", listOf("standard chartered", "scbank", "stanc")),
         Lender("American Express", listOf("amex", "american express")),
+        Lender("OneCard", listOf("onecard", "onecrd")),
         Lender("DMI Finance", listOf("dmi finance", "dmifin")),
     )
     private val BY_NAME = ALL.associateBy { it.name }
@@ -69,6 +70,18 @@ object Lenders {
     }
 
     fun fromText(text: String): String? = ALL.firstOrNull { it.wordRegex.containsMatchIn(text) }?.name
+
+    private val FULL = mapOf(
+        "HDFC" to "HDFC Bank", "ICICI" to "ICICI Bank", "SBI" to "SBI Card", "Axis" to "Axis Bank", "Kotak" to "Kotak Bank",
+        "IDFC First" to "IDFC First Bank", "IndusInd" to "IndusInd Bank", "RBL" to "RBL Bank", "Canara" to "Canara Bank",
+        "Citi" to "Citibank",
+    )
+
+    /** The bank's usual name for a short lender name or sender: "HDFC" → "HDFC Bank". */
+    fun displayName(name: String): String {
+        val key = (if (name.contains(' ')) fromText(name) else fromSender(name)) ?: return name
+        return if (name.contains(" ") && name.length > key.length && name.contains(key, ignoreCase = true)) name else FULL[key] ?: key
+    }
 
     /** Does a loan's lender / name text refer to [lender]? */
     fun matches(lender: String, loanText: String): Boolean {
