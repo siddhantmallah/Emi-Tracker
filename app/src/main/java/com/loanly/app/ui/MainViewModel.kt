@@ -13,6 +13,11 @@ import com.loanly.app.data.Income
 import com.loanly.app.data.Loan
 import com.loanly.app.data.LoanPayment
 import com.loanly.app.domain.FinanceSummary
+import com.loanly.app.domain.CardTracker
+import com.loanly.app.domain.CardsOverview
+import com.loanly.app.data.CardBill
+import com.loanly.app.data.CardPayment
+import com.loanly.app.data.CreditCard
 import com.loanly.app.metrics.Metrics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,6 +44,24 @@ class MainViewModel(private val c: AppContainer) : ViewModel() {
 
     val messages: StateFlow<List<DetectedMessage>> =
         repo.messages.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** Each card's bill, payments and spends, from SMS and what the user entered. null while loading. */
+    val cards: StateFlow<CardsOverview?> =
+        combine(repo.cards, repo.cardBills, repo.cardPayments, repo.messages) { cards, bills, payments, messages ->
+            CardTracker.overview(cards, bills, payments, messages, LocalDate.now())
+        }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun saveCard(card: CreditCard, then: (Long) -> Unit = {}) = viewModelScope.launch {
+        val id = repo.saveCard(card)
+        then(if (card.id != 0L) card.id else id)
+    }
+    fun deleteCard(id: Long) = write { repo.deleteCard(id) }
+    fun saveCardBill(bill: CardBill) = write { repo.saveCardBill(bill) }
+    fun deleteCardBill(id: Long) = write { repo.deleteCardBill(id) }
+    fun addCardPayment(payment: CardPayment) = write { repo.addCardPayment(payment) }
+    fun deleteCardPayment(id: Long) = write { repo.deleteCardPayment(id) }
+
     val offerCount: StateFlow<Int> = repo.offerCount.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val scanState = scanner.state
 

@@ -65,6 +65,8 @@ Build the bundle with `./gradlew bundleRelease` → `app/build/outputs/bundle/re
   | Email, name, phone (account) | Yes | No | Account management | Yes |
   | Financial info: loans, payments, expenses, income | Yes (only when signed in) | No | App functionality, backup | Yes |
   | SMS / emails | No (processed on device only) | No | — | — |
+  | Credit card info: bank, card name, network, last 4 digits, limit and bill dates (never the full number, expiry or CVV) | Yes (only when signed in) | No | App functionality, backup | Yes |
+  | Photos / camera (Scan card) | No (read in memory on device, never saved) | No | — | — |
   | Shop and payee names from bank SMS (no amounts, dates, accounts or people's names) | Yes, only on phones without Gemini Nano | Yes (Google, to classify them) | App functionality | Yes (Settings → Smart categories) |
   | Device or other IDs (advertising ID) | Yes | Yes (AdMob) | Advertising, analytics | No in the free tier |
   | App interactions, crash logs, diagnostics | Yes | No | Analytics, app performance | Yes (Settings switch; opt-in in EU/UK) |

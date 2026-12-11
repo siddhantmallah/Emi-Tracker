@@ -1,10 +1,45 @@
 rules_version = '2';
 
 // Budgee: each signed-in user can read and write only their own documents under users/{uid}.
+//
+// Card data (PCI DSS, RBI card-on-file rules): the server refuses any card document that holds
+// more than the issuer, card name, network, last 4 digits and the user's own limit and dates.
+// No document anywhere may carry a full card number, expiry or CVV field.
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+    function owner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function noCardFields(d) {
+      return !d.keys().hasAny(['pan', 'cardNumber', 'number', 'cvv', 'cvc', 'expiry', 'expiryMonth', 'expiryYear', 'track']);
+    }
+
+    // No run of 13 to 19 digits (a card number), even with spaces or dashes between groups.
+    function noLongNumber(s) {
+      return !s.matches('.*[0-9]([ -]?[0-9]){12,18}.*');
+    }
+
+    function validCard(d) {
+      return d.keys().hasOnly(['issuer', 'name', 'last4', 'network', 'creditLimit', 'statementDay', 'dueDay', 'design', 'notes'])
+        && d.last4 is string && d.last4.matches('[0-9]{0,4}')
+        && d.issuer is string && d.issuer.size() <= 60 && noLongNumber(d.issuer)
+        && d.name is string && d.name.size() <= 60 && noLongNumber(d.name)
+        && d.notes is string && d.notes.size() <= 500 && noLongNumber(d.notes);
+    }
+
+    match /users/{uid}/{collection}/{doc} {
+      allow read, delete: if owner(uid);
+      allow create, update: if owner(uid) && noCardFields(request.resource.data)
+        && (collection != 'cards' || validCard(request.resource.data));
+    }
+
+    // The user's own document and anything nested deeper.
+    match /users/{uid} {
+      allow read, write: if owner(uid) && (request.resource == null || noCardFields(request.resource.data));
+    }
+    match /users/{uid}/{collection}/{doc}/{rest=**} {
+      allow read, write: if owner(uid) && (request.resource == null || noCardFields(request.resource.data));
     }
   }
 }

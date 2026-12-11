@@ -39,6 +39,7 @@ android {
         versionName = "1.3.2"
         buildConfigField("boolean", "FIREBASE_CONFIGURED", hasFirebaseConfig.toString())
         buildConfigField("String", "PRO_PRODUCT_ID", "\"budgee_pro\"")
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -125,6 +126,11 @@ dependencies {
     debugImplementation(libs.firebase.appcheck.debug)
     // Gemini Nano on the phone, for learning what shops in bank messages are.
     implementation(libs.mlkit.genai.prompt)
+    // Scan a card: camera frames are read on the device and only the last 4 digits are kept.
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
+    implementation(libs.mlkit.text.recognition)
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.analytics)
@@ -141,4 +147,6 @@ dependencies {
 
     debugImplementation(libs.androidx.ui.tooling)
     testImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
 }

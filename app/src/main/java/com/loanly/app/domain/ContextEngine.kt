@@ -20,6 +20,8 @@ sealed interface NudgeAction {
     data object AddExpense : NudgeAction
     data object AddLoan : NudgeAction
     data object OpenPlan : NudgeAction
+    data class OpenCard(val id: Long) : NudgeAction
+    data object AddCard : NudgeAction
 }
 
 /** A short, specific observation about the user's money, with an optional next step. */

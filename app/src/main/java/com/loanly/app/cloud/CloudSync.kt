@@ -1,5 +1,6 @@
 package com.loanly.app.cloud
 
+import com.loanly.app.scan.withoutCardData
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
@@ -19,6 +20,10 @@ import com.loanly.app.data.PaymentKind
 import com.loanly.app.data.PaymentSource
 import com.loanly.app.data.SettingsStore
 import com.loanly.app.data.Snapshot
+import com.loanly.app.data.CardBill
+import com.loanly.app.data.CardNetwork
+import com.loanly.app.data.CardPayment
+import com.loanly.app.data.CreditCard
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,7 +73,10 @@ class CloudSync(
     /** Uploads a few seconds after the user stops changing things. */
     fun startAutoSync() {
         scope.launch {
-            combine(repo.loans, repo.expenses, repo.incomes, repo.payments) { _, _, _, _ -> }
+            combine(
+                combine(repo.loans, repo.expenses, repo.incomes, repo.payments) { _, _, _, _ -> },
+                combine(repo.cards, repo.cardBills, repo.cardPayments) { _, _, _ -> },
+            ) { _, _ -> }
                 .drop(1)
                 .debounce(4_000)
                 .collect {
@@ -114,6 +122,9 @@ class CloudSync(
         replace(root.collection("expenses"), snap.expenses.associate { it.id.toString() to it.toMap() })
         replace(root.collection("incomes"), snap.incomes.associate { it.id.toString() to it.toMap() })
         replace(root.collection("payments"), snap.payments.associate { it.id.toString() to it.toMap() })
+        replace(root.collection("cards"), snap.cards.associate { it.id.toString() to it.toMap() })
+        replace(root.collection("cardBills"), snap.cardBills.associate { it.id.toString() to it.toMap() })
+        replace(root.collection("cardPayments"), snap.cardPayments.associate { it.id.toString() to it.toMap() })
         root.set(
             mapOf(
                 "updatedAt" to FieldValue.serverTimestamp(), "count" to snap.size, "schema" to SCHEMA,
@@ -130,6 +141,9 @@ class CloudSync(
             expenses = root.collection("expenses").get().await().documents.mapNotNull { it.toExpense() },
             incomes = root.collection("incomes").get().await().documents.mapNotNull { it.toIncome() },
             payments = root.collection("payments").get().await().documents.mapNotNull { it.toPayment() },
+            cards = root.collection("cards").get().await().documents.mapNotNull { it.toCard() },
+            cardBills = root.collection("cardBills").get().await().documents.mapNotNull { it.toCardBill() },
+            cardPayments = root.collection("cardPayments").get().await().documents.mapNotNull { it.toCardPayment() },
         )
         restoring = true
         try {
@@ -143,7 +157,7 @@ class CloudSync(
     /** Removes everything stored for [uid]; used before deleting the account. */
     suspend fun deleteRemote(uid: String) = run {
         val root = userDoc(uid) ?: return@run
-        listOf("loans", "expenses", "incomes", "payments").forEach { replace(root.collection(it), emptyMap()) }
+        listOf("loans", "expenses", "incomes", "payments", "cards", "cardBills", "cardPayments").forEach { replace(root.collection(it), emptyMap()) }
         root.delete().await()
     }
 
@@ -242,4 +256,35 @@ private fun DocumentSnapshot.toPayment(): LoanPayment? = runCatching {
         instalment = int("instalment"), paidOn = date("paidOn")!!, amount = dbl("amount"),
         source = enum("source", PaymentSource.MANUAL), note = str("note"),
     )
+}.getOrNull()
+
+private fun CreditCard.toMap() = withoutCardData().run { mapOf(
+    "issuer" to issuer, "name" to name, "last4" to last4, "network" to network.name, "creditLimit" to creditLimit,
+    "statementDay" to statementDay, "dueDay" to dueDay, "design" to design, "notes" to notes,
+) }
+
+private fun CardBill.toMap() = mapOf(
+    "cardId" to cardId, "dueDate" to dueDate.toEpochDay(), "totalDue" to totalDue, "minDue" to minDue,
+    "statementDate" to statementDate?.toEpochDay(),
+)
+
+private fun CardPayment.toMap() = mapOf("cardId" to cardId, "paidOn" to paidOn.toEpochDay(), "amount" to amount, "note" to note)
+
+private fun DocumentSnapshot.toCard(): CreditCard? = runCatching {
+    CreditCard(
+        id = id()!!, issuer = str("issuer"), name = str("name"), last4 = str("last4"),
+        network = enum("network", CardNetwork.OTHER), creditLimit = dbl("creditLimit"),
+        statementDay = int("statementDay"), dueDay = int("dueDay"), design = str("design"), notes = str("notes"),
+    )
+}.getOrNull()
+
+private fun DocumentSnapshot.toCardBill(): CardBill? = runCatching {
+    CardBill(
+        id = id()!!, cardId = (get("cardId") as Number).toLong(), dueDate = date("dueDate")!!, totalDue = dbl("totalDue")!!,
+        minDue = dbl("minDue"), statementDate = date("statementDate"),
+    )
+}.getOrNull()
+
+private fun DocumentSnapshot.toCardPayment(): CardPayment? = runCatching {
+    CardPayment(id = id()!!, cardId = (get("cardId") as Number).toLong(), paidOn = date("paidOn")!!, amount = dbl("amount")!!, note = str("note"))
 }.getOrNull()

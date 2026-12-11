@@ -102,6 +102,10 @@ object NotifyRules {
                     "Due ${Fmt.date(due)}. Paying in full avoids interest of around 3-4% a month.", "dashboard", m.lender,
                 )
             }
+            MessageKind.CARD_PAYMENT -> Alert(
+                AlertType.DUES, key, "${m.lender?.let(com.loanly.app.scan.Lenders::displayName) ?: "Your card"} got your ${amt ?: "payment"}",
+                "Budgee has put it against the card's bill. Open Cards to see what's left.", "cards", m.lender,
+            )
             MessageKind.SPEND -> spend(m, history, zone)
             MessageKind.BALANCE -> salary(m, s)
             else -> needsLook(m)
@@ -175,7 +179,7 @@ object NotifyRules {
             d.daysAway <= 2 -> "soon"
             else -> return@mapNotNull null
         }
-        val key = "due|${if (d.isLoan) "L" else "E"}${d.refId}|${d.date}|$stage"
+        val key = "due|${if (d.isLoan) "L" else if (d.cardId != null) "C" else "E"}${d.refId}|${d.date}|$stage"
         if (key in sent) return@mapNotNull null
         val title = when (stage) {
             "late" -> "${d.title} is overdue"
@@ -189,7 +193,7 @@ object NotifyRules {
         }
         Alert(
             AlertType.DUES, key, title, body,
-            route = if (d.isLoan) "loan/${d.refId}" else "cashflow",
+            route = if (d.isLoan) "loan/${d.refId}" else if (d.cardId != null) "card/${d.cardId}" else "cashflow",
             brand = d.title,
             urgent = stage == "late",
             markPaid = if (d.isLoan && d.instalment != null) d.refId to d.instalment else null,

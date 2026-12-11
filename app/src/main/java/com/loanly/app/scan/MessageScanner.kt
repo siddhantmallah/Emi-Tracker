@@ -116,13 +116,19 @@ class MessageScanner(private val context: Context, private val repo: LoanlyRepos
         }
         _state.update { it.copy(smsAccess = true, scanning = true, error = null) }
         return try {
-            val since = prefs.getLong(KEY_LAST_SMS, 0).takeIf { it > 0 }
+            // A newer reader keeps kinds of message the old one dropped: read the history once more.
+            // Messages already stored are skipped by their fingerprint.
+            val reread = prefs.getInt(KEY_PARSER, 0) < PARSER_VERSION
+            val last = prefs.getLong(KEY_LAST_SMS, 0)
+            val since = last.takeIf { it > 0 && !reread }
                 ?: (System.currentTimeMillis() - TimeUnit.DAYS.toMillis(HISTORY_DAYS))
+            if (reread) repo.maskStoredMessages()
             val messages = withContext(Dispatchers.IO) { readInbox(since) }
             val found = repo.ingest(messages)
             val now = System.currentTimeMillis()
             prefs.edit {
-                putLong(KEY_LAST_SMS, messages.maxOfOrNull { it.receivedAt } ?: since)
+                putLong(KEY_LAST_SMS, maxOf(last, messages.maxOfOrNull { it.receivedAt } ?: since))
+                putInt(KEY_PARSER, PARSER_VERSION)
                 putLong(KEY_LAST_SCAN, now)
                 putInt(KEY_LAST_READ, messages.size)
                 putInt(KEY_LAST_FOUND, found)
@@ -161,6 +167,9 @@ class MessageScanner(private val context: Context, private val repo: LoanlyRepos
     companion object {
         const val HISTORY_DAYS = 180L
         private const val KEY_LAST_SMS = "last_sms_at"
+        private const val KEY_PARSER = "parser_version"
+        /** Bump when the parser starts keeping messages it used to skip (2: card payments, masked card numbers). */
+        private const val PARSER_VERSION = 2
         private const val KEY_LAST_SCAN = "last_scan_at"
         private const val KEY_LAST_READ = "last_read"
         private const val KEY_LAST_FOUND = "last_found"
@@ -205,7 +214,7 @@ class MessageWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         fun enqueue(context: Context, source: MessageSource, sender: String, body: String, receivedAt: Long) {
             val request = OneTimeWorkRequestBuilder<MessageWorker>()
                 .setInputData(
-                    workDataOf(KEY_SOURCE to source.name, KEY_SENDER to sender, KEY_BODY to body.take(2_000), KEY_AT to receivedAt),
+                    workDataOf(KEY_SOURCE to source.name, KEY_SENDER to sender, KEY_BODY to SensitiveText.mask(body).take(2_000), KEY_AT to receivedAt),
                 )
                 .build()
             WorkManager.getInstance(context).enqueue(request)

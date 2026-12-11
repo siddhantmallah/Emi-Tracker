@@ -61,6 +61,7 @@ val MessageKind.icon: ImageVector
         MessageKind.LOAN_CLOSED -> Lucide.PartyPopper
         MessageKind.LOAN_CHARGE -> Lucide.TriangleAlert
         MessageKind.CARD_BILL -> Lucide.CreditCard
+        MessageKind.CARD_PAYMENT -> Lucide.CircleCheck
         MessageKind.LOAN_OFFER -> Lucide.Tag
         MessageKind.SPEND -> Lucide.ShoppingCart
         MessageKind.BALANCE -> Lucide.Wallet
@@ -68,7 +69,7 @@ val MessageKind.icon: ImageVector
 
 private val MessageKind.tint: Color
     @Composable get() = when (this) {
-        MessageKind.EMI_PAID, MessageKind.LOAN_CLOSED -> Semantic.Good
+        MessageKind.EMI_PAID, MessageKind.LOAN_CLOSED, MessageKind.CARD_PAYMENT -> Semantic.Good
         MessageKind.EMI_MISSED, MessageKind.LOAN_CHARGE -> Semantic.Bad
         MessageKind.EMI_DUE, MessageKind.CARD_BILL, MessageKind.RATE_CHANGE -> Semantic.Warn
         else -> MaterialTheme.colorScheme.primary

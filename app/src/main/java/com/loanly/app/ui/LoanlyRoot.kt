@@ -66,6 +66,10 @@ import com.loanly.app.ui.components.glassHazeStyle
 import com.loanly.app.ui.screens.BounceGuardScreen
 import com.loanly.app.ui.screens.BudgetsScreen
 import com.loanly.app.ui.screens.CalculatorScreen
+import com.loanly.app.ui.screens.CardDetailScreen
+import com.loanly.app.ui.screens.CardEditScreen
+import com.loanly.app.ui.screens.CardScanScreen
+import com.loanly.app.ui.screens.CardsScreen
 import com.loanly.app.ui.screens.CashFlowScreen
 import com.loanly.app.ui.screens.DashboardScreen
 import com.loanly.app.ui.screens.ExpenseEditScreen
@@ -110,6 +114,13 @@ object Routes {
     const val SPENDING = "spending"
     const val BOUNCE_GUARD = "bounce-guard"
     const val BUDGETS = "budgets"
+    const val CARDS = "cards"
+    const val CARD_DETAIL = "card/{id}"
+    const val CARD_EDIT = "card-edit?id={id}"
+    const val CARD_SCAN = "card-scan"
+
+    fun cardDetail(id: Long) = "card/$id"
+    fun cardEdit(id: Long? = null) = if (id == null) "card-edit" else "card-edit?id=$id"
 
     fun loanDetail(id: Long) = "loan/$id"
     fun loanEdit(id: Long? = null) = if (id == null) "loan-edit" else "loan-edit?id=$id"
@@ -120,6 +131,7 @@ object Routes {
 private enum class TopTab(val route: String, val label: String) {
     HOME(Routes.DASHBOARD, "Home"),
     LOANS(Routes.LOANS, "Loans"),
+    CARDS(Routes.CARDS, "Cards"),
     CASHFLOW(Routes.CASHFLOW, "Cash"),
     PLAN(Routes.PLAN, "Plan");
 
@@ -127,6 +139,7 @@ private enum class TopTab(val route: String, val label: String) {
         @Composable get() = when (this) {
             HOME -> Lucide.House
             LOANS -> Lucide.Landmark
+            CARDS -> Lucide.CreditCard
             CASHFLOW -> Lucide.ArrowDownUp
             PLAN -> Lucide.Target
         }
@@ -289,7 +302,7 @@ fun LoanlyRoot() {
     }
 }
 
-private val tabRoutes = setOf(Routes.DASHBOARD, Routes.LOANS, Routes.CASHFLOW, Routes.PLAN)
+private val tabRoutes = setOf(Routes.DASHBOARD, Routes.LOANS, Routes.CARDS, Routes.CASHFLOW, Routes.PLAN)
 
 @Composable
 private fun LoanlyNavHost(nav: NavHostController, vm: MainViewModel, account: AccountViewModel, modifier: Modifier) {
@@ -298,6 +311,7 @@ private fun LoanlyNavHost(nav: NavHostController, vm: MainViewModel, account: Ac
     val scan by vm.scanState.collectAsStateWithLifecycle()
     val settings by account.settings.collectAsStateWithLifecycle()
     val user by account.user.collectAsStateWithLifecycle()
+    val cards by vm.cards.collectAsStateWithLifecycle()
     // Spending history is worked out off the main thread whenever new bank messages land.
     val spendReport by produceState<com.loanly.app.domain.SpendReport?>(null, messages, settings.learnedGroups) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
@@ -330,6 +344,8 @@ private fun LoanlyNavHost(nav: NavHostController, vm: MainViewModel, account: Ac
             NudgeAction.AddExpense -> nav.navigate(Routes.expenseEdit())
             NudgeAction.AddLoan -> nav.navigate(Routes.loanEdit())
             NudgeAction.OpenPlan -> nav.navigateToTab(Routes.PLAN)
+            is NudgeAction.OpenCard -> nav.navigate(Routes.cardDetail(a.id))
+            NudgeAction.AddCard -> nav.navigate(Routes.cardEdit())
         }
     }
 
@@ -379,7 +395,67 @@ private fun LoanlyNavHost(nav: NavHostController, vm: MainViewModel, account: Ac
                 onSignIn = { nav.navigate(Routes.SIGN_IN) },
                 askAnalytics = BuildConfig.FIREBASE_CONFIGURED && settings.analyticsConsent == null && settings.region.analyticsNeedsOptIn,
                 onAnswerAnalytics = account::setAnalyticsConsent,
+                cards = cards,
+                onOpenCard = { nav.navigate(Routes.cardDetail(it)) },
             )
+        }
+        composable(Routes.CARDS) {
+            CardsScreen(
+                overview = cards,
+                summary = summary,
+                onAdd = { nav.navigate(Routes.cardEdit()) },
+                onOpen = { nav.navigate(Routes.cardDetail(it)) },
+                onAddFound = { vm.saveCard(it.toCard()) },
+                onNudge = onNudge,
+            )
+        }
+        composable(Routes.CARD_DETAIL, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+            val id = entry.arguments?.getLong("id") ?: -1L
+            CardDetailScreen(
+                status = cards?.cards?.firstOrNull { it.card.id == id },
+                overview = cards,
+                summary = summary,
+                onBack = { nav.popBackStack() },
+                onEdit = { nav.navigate(Routes.cardEdit(id)) },
+                onPay = vm::addCardPayment,
+                onDeletePayment = vm::deleteCardPayment,
+                onSaveBill = vm::saveCardBill,
+                onDeleteBill = vm::deleteCardBill,
+                onNudge = onNudge,
+            )
+        }
+        composable(Routes.CARD_SCAN) {
+            CardScanScreen(
+                onBack = { nav.popBackStack() },
+                onFound = { found ->
+                    nav.previousBackStackEntry?.savedStateHandle?.set(SCAN_RESULT, encodeScan(found))
+                    nav.popBackStack()
+                },
+            )
+        }
+        composable(Routes.CARD_EDIT, arguments = listOf(idArg)) { entry ->
+            val id = entry.arguments?.getLong("id") ?: -1L
+            val o = cards
+            if (o == null && id >= 0) {
+                LoadingBox(androidx.compose.foundation.layout.PaddingValues())
+            } else {
+                val scan by entry.savedStateHandle.getStateFlow<String?>(SCAN_RESULT, null).collectAsStateWithLifecycle()
+                CardEditScreen(
+                    existing = o?.cards?.firstOrNull { it.card.id == id }?.card,
+                    onScan = { nav.navigate(Routes.CARD_SCAN) },
+                    scanned = scan?.let(::decodeScan),
+                    onScanUsed = { entry.savedStateHandle[SCAN_RESULT] = null },
+                    onBack = { nav.popBackStack() },
+                    onSave = { card ->
+                        vm.saveCard(card)
+                        nav.popBackStack()
+                    },
+                    onDelete = { card ->
+                        vm.deleteCard(card.id)
+                        nav.popBackStack(Routes.CARDS, inclusive = false)
+                    },
+                )
+            }
         }
         composable(Routes.LOANS) {
             LoansScreen(
@@ -577,4 +653,19 @@ private fun RequestNotificationPermission() {
             PackageManager.PERMISSION_GRANTED
         if (!granted) launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
+}
+
+/** A scan handed back to the card form: only what the scan keeps, never a card number. */
+private const val SCAN_RESULT = "card_scan"
+
+private fun encodeScan(s: com.loanly.app.scan.ScannedCard) =
+    listOf(s.last4, s.network.name, s.issuer.orEmpty(), s.name.orEmpty()).joinToString("\u0001")
+
+private fun decodeScan(v: String): com.loanly.app.scan.ScannedCard? {
+    val p = v.split('\u0001')
+    if (p.size != 4) return null
+    return com.loanly.app.scan.ScannedCard(
+        last4 = p[0], network = runCatching { com.loanly.app.data.CardNetwork.valueOf(p[1]) }.getOrDefault(com.loanly.app.data.CardNetwork.OTHER),
+        issuer = p[2].ifBlank { null }, name = p[3].ifBlank { null },
+    )
 }

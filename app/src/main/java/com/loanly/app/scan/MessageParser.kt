@@ -44,7 +44,7 @@ object MessageParser {
             """loan application|complete (?:your )?kyc|\bunlocked\b|qualif(?:y|ies) (?:you )?for""",
     )
     private val LOAN = rx("""\b(?:emi|emis|loan|instal?ments?|repayment|equated)\b""")
-    private val CARD = rx("""credit ?card|\bcard (?:ending|no\.?|number|xx|\*)""")
+    private val CARD = rx("""credit ?card|\bcard (?:ending|no\.?|number|xx|\*|x?\d{4}\b)""")
 
     private val MISSED_STRONG = rx(
         """bounced|dishono(?:u)?red|returned unpaid|has been returned|\bunpaid\b|\bmissed\b|past due|\bdpd\b|""" +
@@ -99,6 +99,11 @@ object MessageParser {
     private val CARD_PAYMENT = rx(
         """(?:payment|amount) (?:of .{0,25})?(?:received|credited) (?:towards|to|on|for) (?:your )?(?:\w+ )?(?:credit )?card""",
     )
+    /** The issuer confirming a card bill payment: "payment of Rs X received towards your card", "thank you for your payment". */
+    private val CARD_PAID = rx(
+        """(?:payment|amount|remittance) (?:of .{0,30})?(?:has been |is |was )?(?:received|credited|realised|realized|successful)""" +
+            """|thank you for (?:the |your )?payment|we have received (?:your |the )?payment|received (?:your |a )?payment""",
+    )
     private val SELF_TRANSFER = rx("""\bto self\b|own account|self transfer""")
     private val BALANCE_PREFIX = rx("""(?:bal|balance|limit|avl|available|o/s|outstanding)[^\d]{0,14}$""")
     /**
@@ -143,6 +148,8 @@ object MessageParser {
             loanish && RATE.containsMatchIn(text) && RATE_CHANGE.containsMatchIn(text) && PERCENT.containsMatchIn(text) ->
                 loan(MessageKind.RATE_CHANGE, rate = PERCENT.findAll(text).last().groupValues[1].toDouble())
             loanish && DISBURSED.containsMatchIn(text) -> loan(MessageKind.LOAN_DISBURSED)
+            card && !loanish && !missed && cardPaid(text) && CardSms.minDue(text) == null ->
+                ParsedMessage(MessageKind.CARD_PAYMENT, amount, lender)
             card && !loanish && CARD_DUE.containsMatchIn(text) && (DUE.containsMatchIn(text) || missed) ->
                 ParsedMessage(
                     MessageKind.CARD_BILL, amountAfter(text, TOTAL_DUE) ?: amount, lender, tail,
@@ -172,6 +179,15 @@ object MessageParser {
             else -> null
         }
     }
+
+    /** A payment confirmation, not "payment received after the due date attracts a fee". */
+    private fun cardPaid(text: String): Boolean {
+        val m = CARD_PAID.find(text) ?: return false
+        val before = text.substring(maxOf(0, m.range.first - 30), m.range.first)
+        val after = text.substring(m.range.last + 1).take(25)
+        return !CONDITIONAL.containsMatchIn(before) && !rx("""^\s*(?:after|before|by)\b""").containsMatchIn(after)
+    }
+    private val CONDITIONAL = rx("""\b(?:if|ignore|in case|unless|ensure|kindly make)\b[^.]{0,30}$""")
 
     /** A debit, unless the message is really about money coming in (the credit is mentioned first). */
     private fun isDebit(text: String): Boolean {
