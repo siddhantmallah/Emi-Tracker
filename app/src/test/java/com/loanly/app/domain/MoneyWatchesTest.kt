@@ -269,6 +269,29 @@ class MoneyWatchesTest {
     }
 
     @Test
+    fun renewalNoticesAndOneOffChargesReadRight() {
+        val notice = MessageParser.parse("AD-AIRTEL-S", "Your annual Canva subscription is due for renewal. If you do not wish to continue, please cancel your auto-renewal mandate before the renewal date to avoid any additional charges.", today)!!
+        assertEquals(MessageKind.MANDATE, notice.kind)
+        assertEquals("Canva", notice.merchant)
+        assertTrue(MessageParser.isGenericPayee("Standing Instruction"))
+        assertTrue(MessageParser.isGenericPayee("Renewal"))
+        val messages = listOf(
+            // A months-old renewal notice that never led anywhere: nothing to show.
+            sms("AD-AIRTEL-S", "Your annual Canva subscription is due for renewal. If you do not wish to continue, please cancel your auto-renewal mandate before the renewal date.", LocalDate.of(2026, 7, 11)),
+            // Set up and charged the same day: a live autopay, with its last charge.
+            sms("AX-HSBCIN-S", "Dear Customer, Your HSBC UPI AutoPay Mandate for 2400.00 is successfully created towards Notion from 01/12/2026 to 30/11/2056 for ASPRESENTED deduction from A/c No XXXXXX1234", LocalDate.of(2026, 12, 1)),
+            sms("JM-HSBCIN-S", "INR 1081.40 is paid from HSBC account XXXXXX1234 to Notion on 01-Dec-26 with ref 123456789012. If this is not done by you, call 18002673456 to report.", LocalDate.of(2026, 12, 1)),
+        )
+        val r = Subscriptions.report(messages, today, zone)
+        assertTrue(r.subs.none { it.name == "Canva" })
+        val notion = r.subs.single()
+        assertEquals("Notion", notion.name)
+        assertEquals(1_081.40, notion.amount, 0.01)
+        assertEquals(LocalDate.of(2026, 12, 1), notion.lastCharged)
+        assertTrue(notion.flags.isEmpty())
+    }
+
+    @Test
     fun aRevokedMandateIsGone() {
         val messages = listOf(
             sms("VM-HDFCBK", "Your UPI AutoPay mandate of Rs 999.00 has been successfully created for Cult via HDFC Bank UPI.", LocalDate.of(2026, 5, 2)),

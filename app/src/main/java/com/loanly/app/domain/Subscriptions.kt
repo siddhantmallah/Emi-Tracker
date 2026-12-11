@@ -82,15 +82,12 @@ object Subscriptions {
             """mubi|discovery|aha|hoichoi|sun nxt|alt ?balaji|eros""",
     )
 
-    fun keyOf(name: String): String = name.lowercase().replace(Regex("""[^a-z0-9]"""), "").take(10)
+    /** Words after a payee's name that don't change who it is: "Airtel Postpaid", "Hostinger Pt", "Spotify India LLP". */
+    private val SUFFIX = Regex("""\b(?:postpaid|prepaid|broadband|pt|pvt|private|ltd|limited|llp|india|inc|services)\b""", RegexOption.IGNORE_CASE)
+    private val SET_UP = rx("""created|registered|set ?up|activated|approved""")
 
-    /** "Airtel" and "Airtel Postpaid", "Hostinger" and "Hostinger Pt": one payee, under the shorter key. */
-    private fun mergeKeys(keys: Collection<String>): Map<String, String> {
-        val canon = mutableListOf<String>()
-        return keys.distinct().sortedBy { it.length }.associateWith { k ->
-            canon.firstOrNull { k.startsWith(it) && it.length >= 4 } ?: k.also { canon += it }
-        }
-    }
+    fun keyOf(name: String): String =
+        name.replace(SUFFIX, " ").lowercase().replace(Regex("""[^a-z0-9]"""), "").ifEmpty { name.lowercase() }.take(10)
 
     private class Charge(val on: LocalDate, val amount: Double, val name: String, val body: String, val bank: String?)
 
@@ -106,12 +103,13 @@ object Subscriptions {
                 Charge(m.receivedOn(zone), m.amount!!, name, m.body, m.lender)
             }
             .toList()
-        val mandateList = recent.filter { it.kind == MessageKind.MANDATE }
-            .mapNotNull { m -> (m.merchant ?: MessageParser.mandatePayee(m.body))?.let { it to m } }
-        val canon = mergeKeys(spends.map { keyOf(it.name) } + mandateList.map { keyOf(it.first) })
-        val charges = spends.groupBy { canon.getValue(keyOf(it.name)) }
+        val charges = spends.groupBy { keyOf(it.name) }
         // The latest mandate message per payee says whether it's live.
-        val mandates = mandateList.groupBy { canon.getValue(keyOf(it.first)) }
+        val mandates = recent.filter { it.kind == MessageKind.MANDATE }
+            .mapNotNull { m ->
+                (m.merchant?.takeUnless(MessageParser::isGenericPayee) ?: MessageParser.mandatePayee(m.body))?.let { it to m }
+            }
+            .groupBy { keyOf(it.first) }
 
         val out = mutableListOf<Subscription>()
         for ((key, list) in charges) {
@@ -145,7 +143,7 @@ object Subscriptions {
 
         // Mandates with no matching charges: a trial about to turn paid, or an unused autopay.
         for ((key, list) in mandates) {
-            if (out.any { canon[keyOf(it.name)] == key }) continue
+            if (out.any { keyOf(it.name) == key }) continue
             // The name from the bank's own set-up message, when there is one ("Airtel", not "Airtel Postpaid").
             val latest = list.maxBy { it.second.receivedAt }
             val m = latest.second
@@ -153,12 +151,25 @@ object Subscriptions {
             if (CANCELLED.containsMatchIn(m.body)) continue
             // Set up again after a cancellation: count from the new set-up.
             val cancelledAt = list.filter { CANCELLED.containsMatchIn(it.second.body) }.maxOfOrNull { it.second.receivedAt } ?: Long.MIN_VALUE
-            val setUp = list.filter { it.second.receivedAt > cancelledAt }.minOf { it.second.receivedOn(zone) }
+            val live = list.filter { it.second.receivedAt > cancelledAt }
+            val setUp = live.minOf { it.second.receivedOn(zone) }
+            val upcoming = m.dueDate?.takeIf { !it.isBefore(today) }
+            // Only a renewal notice, long gone, and never a set-up: nothing to show.
+            if (live.none { SET_UP.containsMatchIn(it.second.body) } && upcoming == null) continue
             val age = ChronoUnit.DAYS.between(setUp, today)
-            val limit = m.amount ?: list.filter { it.second.receivedAt > cancelledAt }.mapNotNull { it.second.amount }.maxOrNull()
+            val limit = m.amount ?: live.mapNotNull { it.second.amount }.maxOrNull()
             val small = limit != null && limit <= TRIAL_MAX
-            val charged = charges[key].orEmpty().filter { !it.on.isBefore(setUp) }
-            if (charged.isNotEmpty()) continue
+            val charged = charges[key].orEmpty().filter { !it.on.isBefore(setUp) }.sortedBy { it.on }
+            // Charging, but not often enough yet to show a beat: a live autopay all the same.
+            if (charged.isNotEmpty()) {
+                val last = charged.last()
+                out += Subscription(
+                    name = name, rail = rail(m.body), amount = last.amount, everyMonths = null, lastCharged = last.on,
+                    nextCharge = upcoming, charges = charged.size, setUpOn = setUp, previousAmount = null, flags = emptySet(),
+                    bank = last.bank ?: m.lender,
+                )
+                continue
+            }
             // A new autopay for a real amount is just new; a token one (₹1, ₹2) usually means a free trial.
             val flag = when {
                 TRIAL.containsMatchIn(m.body) || small && age <= TRIAL_DAYS -> SubFlag.TRIAL
@@ -168,7 +179,7 @@ object Subscriptions {
             out += Subscription(
                 name = name, rail = rail(m.body),
                 amount = limit ?: 0.0, everyMonths = null, lastCharged = null,
-                nextCharge = m.dueDate?.takeIf { !it.isBefore(today) }, charges = 0, setUpOn = setUp, previousAmount = null,
+                nextCharge = upcoming, charges = 0, setUpOn = setUp, previousAmount = null,
                 flags = setOfNotNull(flag), bank = m.lender,
             )
         }

@@ -220,16 +220,28 @@ object MessageParser {
     }
 
     /** Who an autopay pays: "mandate created for Netflix via HDFC", else the usual payee patterns. */
-    fun mandatePayee(text: String): String? = (
-        MANDATE_PAYEE.findAll(text)
-            .mapNotNull { m -> Merchants.extract("to " + m.groupValues[1] + ".") }
-            .firstOrNull { it.lowercase() !in MANDATE_NOT_PAYEE }
-            ?: Merchants.extract(text)
-        )?.removePrefix("Merchant ")
+    fun mandatePayee(text: String): String? {
+        val named = SUBSCRIPTION_NAME.find(text)?.let { Merchants.extract("to " + it.groupValues[1] + ".") }
+        val payee = named?.takeUnless(::isGenericPayee)
+            ?: MANDATE_PAYEE.findAll(text)
+                .mapNotNull { m -> Merchants.extract("to " + m.groupValues[1] + ".") }
+                .firstOrNull { !isGenericPayee(it) }
+            ?: Merchants.extract(text)?.takeUnless(::isGenericPayee)
+        return payee?.removePrefix("Merchant ")
+    }
+
+    /** Words banks put where a payee goes: "Standing Instruction", "Renewal", "UPI Mandate". */
+    fun isGenericPayee(name: String): Boolean {
+        val n = name.lowercase().trim()
+        return n in MANDATE_NOT_PAYEE || n.startsWith("standing instruction") || n.startsWith("upi mandate")
+    }
     private val MANDATE_NOT_PAYEE = setOf(
         "upi", "upi mandate", "mandate", "autopay", "auto pay", "e-mandate", "registration", "card", "credit card",
-        "standing instruction", "standing instructions", "merchant",
+        "standing instruction", "standing instructions", "merchant", "renewal", "auto renewal", "auto-renewal",
+        "subscription", "request", "your request", "payment",
     )
+    /** "Your annual Perplexity subscription is due for renewal". */
+    private val SUBSCRIPTION_NAME = rx("""\byour (?:annual |monthly |yearly |quarterly )?([a-z][a-z0-9 .&'+-]{1,25}?) (?:subscription|membership)\b""")
 
     /** The amount credited, when the message is about money coming in; never the balance. */
     fun creditedAmount(text: String): Double? {

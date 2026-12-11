@@ -35,8 +35,8 @@ android {
         applicationId = "com.siddhantmallah.budgee"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "1.4.1"
+        versionCode = 10
+        versionName = "1.4.2"
         buildConfigField("boolean", "FIREBASE_CONFIGURED", hasFirebaseConfig.toString())
         buildConfigField("String", "PRO_PRODUCT_ID", "\"budgee_pro\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
