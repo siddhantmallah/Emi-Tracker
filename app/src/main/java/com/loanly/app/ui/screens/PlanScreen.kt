@@ -143,7 +143,7 @@ private fun BestMove(n: com.loanly.app.domain.Nudge, s: FinanceSummary, onNudge:
 
 @Composable
 private fun PrepayPoster(m: com.loanly.app.domain.PrepayMove) {
-    val shown = remember(m.extra) { Animatable(0f) }
+    val shown = remember(m.extra) { Animatable(introFrom(m.extra.toFloat())) }
     LaunchedEffect(m.extra) { shown.animateTo(m.extra.toFloat(), spring(dampingRatio = 1f, stiffness = 40f)) }
     Spacer(Modifier.height(10.dp))
     Text("Put an extra", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Bento.Ink.copy(alpha = 0.7f))

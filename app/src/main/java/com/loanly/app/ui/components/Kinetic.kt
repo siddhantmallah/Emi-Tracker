@@ -57,6 +57,18 @@ import kotlin.math.sin
 /** Springy, slightly bouncy motion used across the app. */
 val BouncySpring = spring<Float>(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)
 
+/**
+ * Entrance animations (numbers counting up, bars growing, tiles popping in) play when the app
+ * opens. Once [played], a screen shown again appears finished: replaying them on every tab change
+ * or back press makes the app feel slow. Values that change later still glide.
+ */
+object Intro {
+    @Volatile var played = false
+}
+
+/** Where an entrance animation starts: from nothing on the app's first screen, at [end] after. */
+fun introFrom(end: Float): Float = if (Intro.played) end else 0f
+
 /** Shrinks a little while pressed and springs back: makes every tap feel physical. */
 fun Modifier.springPress(interaction: MutableInteractionSource, pressedScale: Float = 0.95f): Modifier = composed {
     val pressed by interaction.collectIsPressedAsState()
@@ -69,8 +81,9 @@ fun Modifier.springPress(interaction: MutableInteractionSource, pressedScale: Fl
  * siblings so a screen assembles itself tile by tile.
  */
 fun Modifier.popIn(order: Int = 0): Modifier = composed {
-    val progress = remember { Animatable(0f) }
+    val progress = remember { Animatable(introFrom(1f)) }
     LaunchedEffect(Unit) {
+        if (progress.value >= 1f) return@LaunchedEffect
         delay(order * 55L)
         progress.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessLow))
     }
@@ -118,7 +131,7 @@ fun CountUpText(
     modifier: Modifier = Modifier,
     color: Color = Color.Unspecified,
 ) {
-    val anim = remember { Animatable(0f) }
+    val anim = remember { Animatable(introFrom(target.toFloat())) }
     LaunchedEffect(target) { anim.animateTo(target.toFloat(), tween(1100, easing = { 1f - (1f - it) * (1f - it) * (1f - it) })) }
     Text(
         format(anim.value.toDouble()),
@@ -137,8 +150,9 @@ fun AnimatedBars(bars: List<Bar>, modifier: Modifier = Modifier, barWidth: Dp = 
     val max = bars.maxOfOrNull { it.value }?.takeIf { it > 0 } ?: 1.0
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
         bars.forEachIndexed { i, b ->
-            val grow = remember { Animatable(0f) }
+            val grow = remember { Animatable(introFrom(1f)) }
             LaunchedEffect(b.value) {
+                if (grow.value >= 1f) return@LaunchedEffect
                 delay(150L + i * 60L)
                 grow.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessLow))
             }

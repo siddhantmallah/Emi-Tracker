@@ -243,7 +243,7 @@ private data class FlowPart(val label: String, val amount: Double, val color: Co
 @Composable
 private fun FlowBar(parts: List<Pair<Color, Double>>) {
     val shown = parts.filter { it.second > 0 }
-    val anims = remember(shown.size) { shown.map { Animatable(0f) } }
+    val anims = remember(shown.size) { shown.map { Animatable(introFrom(it.second.toFloat().coerceAtLeast(0f))) } }
     LaunchedEffect(shown.map { it.second }) {
         anims.forEachIndexed { i, a ->
             launch {

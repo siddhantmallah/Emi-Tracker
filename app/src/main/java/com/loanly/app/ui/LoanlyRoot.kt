@@ -7,8 +7,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -47,6 +47,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -73,6 +74,7 @@ import com.loanly.app.domain.SpendIntel
 import com.loanly.app.domain.SpendReport
 import com.loanly.app.metrics.Metrics
 import com.loanly.app.scan.ScannedCard
+import com.loanly.app.ui.components.Intro
 import com.loanly.app.ui.components.GlassBackdrop
 import com.loanly.app.ui.components.LoadingBox
 import com.loanly.app.ui.components.LocalBottomBarPadding
@@ -337,6 +339,8 @@ fun LoanlyRoot() {
     }
 }
 
+private const val TAB_FADE_IN = 150
+private const val TAB_FADE_OUT = 90
 private val tabRoutes = setOf(Routes.DASHBOARD, Routes.LOANS, Routes.CARDS, Routes.CASHFLOW, Routes.PLAN)
 
 @Composable
@@ -411,22 +415,41 @@ private fun LoanlyNavHost(nav: NavHostController, vm: MainViewModel, account: Ac
         }
     }
 
-    // Tabs swap with a soft zoom; detail screens slide in from the side and back out.
-    val zoom = spring<Float>(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)
+    // Tabs swap with a quick crossfade, going back from a tab to Home too: it's a tab change, not a
+    // screen closing. Detail screens slide in from the side and back out.
+    fun AnimatedContentTransitionScope<NavBackStackEntry>.tabSwap() =
+        initialState.destination.route in tabRoutes && targetState.destination.route in tabRoutes
+    // The first screen's entrance plays once; after that, screens appear finished.
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(2_500)
+        Intro.played = true
+    }
     NavHost(
         navController = nav,
         startDestination = Routes.DASHBOARD,
         modifier = modifier,
         enterTransition = {
-            if (targetState.destination.route in tabRoutes && initialState.destination.route in tabRoutes) {
-                fadeIn(tween(220)) + scaleIn(zoom, initialScale = 0.96f)
-            } else {
-                fadeIn(tween(220)) + slideInHorizontally(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) { it / 3 }
-            }
+            if (tabSwap()) fadeIn(tween(TAB_FADE_IN, delayMillis = TAB_FADE_OUT / 2))
+            else fadeIn(tween(200)) + slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { it / 4 }
         },
-        exitTransition = { fadeOut(tween(120)) },
-        popEnterTransition = { fadeIn(tween(220)) + scaleIn(zoom, initialScale = 0.97f) },
-        popExitTransition = { fadeOut(tween(160)) + slideOutHorizontally(tween(220)) { it / 3 } },
+        exitTransition = { if (tabSwap()) fadeOut(tween(TAB_FADE_OUT)) else fadeOut(tween(120)) },
+        popEnterTransition = {
+            if (tabSwap()) fadeIn(tween(TAB_FADE_IN, delayMillis = TAB_FADE_OUT / 2))
+            else fadeIn(tween(200)) + scaleIn(tween(220, easing = FastOutSlowInEasing), initialScale = 0.98f)
+        },
+        popExitTransition = {
+            if (tabSwap()) fadeOut(tween(TAB_FADE_OUT))
+            else fadeOut(tween(160)) + slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { it / 4 }
+        },
+        // The back swipe follows the same transitions; the library's own default shrinks the page.
+        predictivePopEnterTransition = {
+            if (tabSwap()) fadeIn(tween(TAB_FADE_IN))
+            else fadeIn(tween(200)) + scaleIn(tween(220, easing = FastOutSlowInEasing), initialScale = 0.98f)
+        },
+        predictivePopExitTransition = {
+            if (tabSwap()) fadeOut(tween(TAB_FADE_OUT))
+            else fadeOut(tween(160)) + slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { it / 4 }
+        },
     ) {
         composable(Routes.DASHBOARD) {
             DashboardScreen(
