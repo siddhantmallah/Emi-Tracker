@@ -20,10 +20,14 @@ data class SalaryDelay(
     val usual: Double,
     val lastPay: PayCredit,
     val daysLate: Long,
-    /** EMIs, auto-debits and card bills due in the next [SalaryWatch.LOOK_AHEAD_DAYS] days, soonest first. */
+    /**
+     * EMIs, auto-debits and card bills due in the next [SalaryWatch.LOOK_AHEAD_DAYS] days, soonest first;
+     * when nothing is due that soon, the next few within a month ([soon] is false).
+     */
     val dues: List<DueItem>,
     /** The account the salary lands in, with its last known balance. */
     val account: BankAccount?,
+    val soon: Boolean = true,
 ) {
     val total: Double get() = dues.sumOf { it.amount }
     /** How much the account is short of the dues, when its balance is known. */
@@ -44,7 +48,8 @@ object SalaryWatch {
     private const val HISTORY_DAYS = 200L
     private const val MIN_CREDIT = 5_000.0
 
-    private val SALARY_WORDS = Regex("""\b(salary|sal cr|sal\b|payroll|neft.{0,40}(?:pvt|ltd|limited|technologies|services|solutions))""", RegexOption.IGNORE_CASE)
+    private const val LATER_DAYS = 35L
+    private val SALARY_WORDS = Regex("""\b(salary|sal cr|sal\b|payroll|neft.{0,60}(?:pvt|private|ltd|limited|technologies|services|solutions))""", RegexOption.IGNORE_CASE)
 
     /** Salary credits: money in that says so, or that matches the salary the user entered. */
     fun credits(messages: List<DetectedMessage>, salary: Double, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): List<PayCredit> {
@@ -92,44 +97,57 @@ object SalaryWatch {
         today: LocalDate,
         zone: ZoneId = ZoneId.systemDefault(),
     ): SalaryDelay? {
-        val salary = summary.incomes.filter { it.type == IncomeType.SALARY }.maxOfOrNull { it.amount } ?: 0.0
+        val income = summary.incomes.filter { it.type == IncomeType.SALARY }.maxByOrNull { it.amount }
+        val salary = income?.amount ?: 0.0
+        // One salary credit seen is enough: it shows the account sends messages, and roughly when pay comes.
         val pays = credits(messages, salary, today, zone)
-        if (pays.size < 2) return null
-        // Monthly pay: each gap about a month.
-        if (pays.zipWithNext().any { (a, b) -> ChronoUnit.DAYS.between(a.on, b.on) !in 24..38 }) return null
-        val last = pays.last()
-        val expected = workingDay(payMonth(last.on).plusMonths(1).plusDays(usualOffset(pays)))
+        val last = pays.lastOrNull() ?: return null
+        // Months of steady pay teach the usual day. With less to go on, the later of the day it last came
+        // and the day the user entered (which defaults to the 1st, so it can't be trusted alone).
+        val regular = pays.size >= 2 && pays.zipWithNext().all { (a, b) -> ChronoUnit.DAYS.between(a.on, b.on) in 24..38 }
+        val offset = if (regular) usualOffset(pays)
+        else maxOf(ChronoUnit.DAYS.between(payMonth(last.on), last.on), (income?.creditDay ?: 1) - 1L)
+        val expected = workingDay(payMonth(last.on).plusMonths(1).plusDays(offset))
         val late = ChronoUnit.DAYS.between(expected, today)
         if (late < GRACE_DAYS || late > STOP_AFTER_DAYS) return null
 
-        val horizon = LOOK_AHEAD_DAYS
-        val dues = (summary.upcomingDues(withinDays = horizon) + cardDues.filter { it.daysAway <= horizon })
-            .filter { it.amount > 0 }
+        // What's due this week; when nothing is, what comes next, so the warning still says what's at stake.
+        fun within(days: Long) = (summary.upcomingDues(withinDays = days) + cardDues.filter { it.daysAway <= days })
+            // A bill already overdue isn't waiting on this salary; Bounce Guard and Home flag it.
+            .filter { it.amount > 0 && !it.date.isBefore(today) }
             .sortedBy { it.date }
-        if (dues.isEmpty()) return null
+        val week = within(LOOK_AHEAD_DAYS)
+        val dues = week.ifEmpty { within(LATER_DAYS).take(3) }
         val payMsg = messages.firstOrNull { it.id == last.messageId }
         val account = payMsg?.let { m -> BounceGuard.accountIn(m.sender, m.body) }
             ?.let { (bank, tail) -> guard?.accounts?.firstOrNull { BounceGuard.same(it.bank, it.tail, bank, tail) } }
-        return SalaryDelay(expected, pays.takeLast(3).map { it.amount }.average(), last, late, dues, account)
+        return SalaryDelay(expected, pays.takeLast(3).map { it.amount }.average(), last, late, dues, account, soon = week.isNotEmpty())
     }
 
     fun nudge(d: SalaryDelay): Nudge {
         val short = d.shortBy
         val body = buildString {
-            append("It usually lands by ${Fmt.date(d.expectedOn)}. ")
-            append("${Fmt.plural(d.dues.size, "payment")} worth ${Fmt.money(d.total)} ${if (d.dues.size == 1) "is" else "are"} due in the next week")
-            d.dues.firstOrNull()?.let { append(", starting with ${it.title} on ${Fmt.date(it.date)}") }
-            append(". ")
+            append("It usually lands by ${Fmt.date(d.expectedOn)}; last time ${Fmt.money(d.lastPay.amount)} on ${Fmt.date(d.lastPay.on)}. ")
+            val first = d.dues.firstOrNull()
             when {
+                first == null -> append("Nothing is due in the next month, but check with HR or your bank. ")
+                d.soon -> append(
+                    "${Fmt.plural(d.dues.size, "payment")} worth ${Fmt.money(d.total)} ${if (d.dues.size == 1) "is" else "are"} due in the next week, " +
+                        "starting with ${first.title} on ${Fmt.date(first.date)}. ",
+                )
+                else -> append("Nothing is due this week; next is ${first.title}, ${Fmt.money(first.amount)} on ${Fmt.date(first.date)}. ")
+            }
+            when {
+                d.dues.isEmpty() -> Unit
                 short == null -> append("Keep enough in the account they debit, or ask HR when it's coming.")
-                short > 0 -> append("${d.account!!.label} is ${Fmt.money(short)} short. Move money in or ask the lender to present the EMI later.")
+                short > 0 -> append("${d.account!!.label} is ${Fmt.money(short)} short. Move money in${if (d.dues.any { it.isLoan }) " or ask the lender to present the EMI later" else ""}.")
                 else -> append("${d.account!!.label} has enough for now.")
             }
         }
         return Nudge(
             "salary-late-${d.expectedOn}", "Salary ${Fmt.plural(d.daysLate, "day")} late", body,
-            if (short != null && short <= 0) Tone.HEADS_UP else Tone.ALERT,
-            figure = Fmt.compact(d.total), action = NudgeAction.OpenGuard, actionLabel = "See what's due",
+            if (!d.soon || short != null && short <= 0) Tone.HEADS_UP else Tone.ALERT,
+            figure = "${d.daysLate}d", action = NudgeAction.OpenGuard, actionLabel = "See what's due",
         )
     }
 }

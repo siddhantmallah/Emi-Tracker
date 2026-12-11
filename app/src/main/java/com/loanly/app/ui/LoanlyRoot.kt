@@ -470,7 +470,9 @@ private fun LoanlyNavHost(nav: NavHostController, vm: MainViewModel, account: Ac
             SubscriptionsScreen(report = lookout?.subscriptions, autoTracking = scan.smsAccess || scan.emailAccess, onBack = { nav.popBackStack() })
         }
         composable(Routes.LENT) {
-            val hints = remember(spendReport, lent) { spendReport?.let { Lending.hints(it.txns, lent.orEmpty(), LocalDate.now()) }.orEmpty() }
+            val hints = remember(spendReport, lent, user, messages) {
+                spendReport?.let { Lending.hints(it.txns, lent.orEmpty(), LocalDate.now(), user?.name, Lending.credits(messages)) }.orEmpty()
+            }
             LentScreen(lent = lent, hints = hints, onSave = vm::saveLent, onDelete = vm::deleteLent, onBack = { nav.popBackStack() })
         }
         composable(Routes.CARDS) {
@@ -563,7 +565,9 @@ private fun LoanlyNavHost(nav: NavHostController, vm: MainViewModel, account: Ac
                 summary = summary,
                 onOpenLoan = { nav.navigate(Routes.loanDetail(it)) },
                 onNudge = onNudge,
-                showTax = settings.region == Region.INDIA,
+                // Only worth showing when a loan's interest can cut tax: a home or education loan.
+                showTax = settings.region == Region.INDIA &&
+                    summary?.activeLoans?.any { it.loan.type == LoanType.HOME || it.loan.type == LoanType.EDUCATION } == true,
                 tax = settings.taxProfile,
                 onTax = account::setTaxProfile,
             )

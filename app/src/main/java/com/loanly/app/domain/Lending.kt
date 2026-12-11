@@ -1,9 +1,15 @@
 package com.loanly.app.domain
 
+import com.loanly.app.data.DetectedMessage
 import com.loanly.app.data.LentMoney
+import com.loanly.app.data.MessageKind
+import com.loanly.app.scan.MessageParser
+import com.loanly.app.scan.receivedOn
 import com.loanly.app.util.Fmt
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import kotlin.math.abs
 
 /** A transfer to a person that may have been a loan, from the user's bank messages. */
 data class LendHint(val person: String, val amount: Double, val on: LocalDate)
@@ -71,12 +77,39 @@ object Lending {
     }
 
     /** Recent transfers to people that might be loans, leaving out ones already recorded. */
-    fun hints(txns: List<SpendTxn>, all: List<LentMoney>, today: LocalDate): List<LendHint> = txns.asSequence()
+    fun hints(
+        txns: List<SpendTxn>,
+        all: List<LentMoney>,
+        today: LocalDate,
+        self: String? = null,
+        credits: List<Pair<LocalDate, Double>> = emptyList(),
+    ): List<LendHint> = txns.asSequence()
         .filter { it.group == SpendGroup.PEOPLE && it.amount >= HINT_MIN && it.payee != null }
+        .filter { !isSelf(it.payee!!, self) }
+        // The same sum landing in another of the user's accounts within a day: a move between own accounts.
+        .filter { t -> credits.none { (on, amount) -> abs(amount - t.amount) < 1 && abs(ChronoUnit.DAYS.between(t.date, on)) <= 1 } }
         .filter { ChronoUnit.DAYS.between(it.date, today) in 0..HINT_DAYS }
         .filter { t -> all.none { l -> l.lentOn == t.date && l.amount == t.amount } }
         .sortedByDescending { it.at }
         .map { LendHint(it.payee!!, it.amount, it.date) }
         .take(3)
         .toList()
+
+    /** "Priya Nair" sending to "PRIYA R NAIR": money moved to the user's own account, not lent. */
+    /** Money that came into the user's accounts, read from credit alerts, for [hints]. */
+    fun credits(messages: List<DetectedMessage>, zone: ZoneId = ZoneId.systemDefault()): List<Pair<LocalDate, Double>> =
+        messages.asSequence()
+            .filter { it.kind != MessageKind.SPEND && !DEBITED.containsMatchIn(it.body) }
+            .mapNotNull { m -> MessageParser.creditedAmount(m.body)?.let { m.receivedOn(zone) to it } }
+            .toList()
+
+    private val DEBITED = Regex("""\bdebited\b""", RegexOption.IGNORE_CASE)
+
+    internal fun isSelf(payee: String, self: String?): Boolean {
+        fun words(s: String) = s.lowercase().split(Regex("""[^a-z]+""")).filter { it.length >= 2 }
+        val me = words(self ?: return false)
+        if (me.size < 2) return false
+        val them = words(payee).toSet()
+        return me.first() in them && me.last() in them
+    }
 }

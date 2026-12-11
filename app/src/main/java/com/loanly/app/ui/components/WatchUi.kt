@@ -64,7 +64,15 @@ private fun pct(v: Double) = "${(v * 100).roundToInt()}%"
 /** The card's annual fee and how close this card year's spend is to waiving it. */
 @Composable
 fun FeeWaiverTile(waiver: FeeWaiver?, terms: FeeTerms, today: LocalDate, onEdit: () -> Unit, modifier: Modifier = Modifier) {
-    if (terms.free || !terms.known) return
+    if (terms.free) return
+    if (!terms.known) {
+        // A card Budgee can't name: ask for its fee, as the limit tile asks for the limit.
+        AppCard(modifier) {
+            CardTitle("Annual fee", "Add the card's fee and the spend that waives it on the edit page, and Budgee tells you how close you are each year.")
+            TextButton(onClick = onEdit) { Text("Add the fee", fontWeight = FontWeight.Bold) }
+        }
+        return
+    }
     AppCard(modifier) {
         if (waiver == null) {
             CardTitle(
@@ -159,15 +167,21 @@ fun SalaryDelayCard(d: SalaryDelay, modifier: Modifier = Modifier) {
             Text("Salary ${Fmt.plural(d.daysLate, "day")} late", style = MaterialTheme.typography.labelLarge, color = Bento.Bone.copy(alpha = 0.75f))
         }
         Spacer(Modifier.height(6.dp))
+        val lands = "It usually lands by ${Fmt.dayMonth(d.expectedOn)}; last time ${Fmt.money(d.lastPay.amount)} on ${Fmt.dayMonth(d.lastPay.on)}."
+        if (d.dues.isEmpty()) {
+            Text("Not in yet", fontFamily = Grotesk, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.displaySmall, color = Bento.Amber)
+            Text("$lands Nothing is due in the next month, but check with HR or your bank.", style = MaterialTheme.typography.bodyMedium, color = Bento.Bone.copy(alpha = 0.85f))
+            return@BentoTile
+        }
         Text(Fmt.money(d.total), fontFamily = Grotesk, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.displaySmall, color = Bento.Amber)
         Text(
-            "due in the next ${SalaryWatch.LOOK_AHEAD_DAYS} days. It usually lands by ${Fmt.date(d.expectedOn)}; last time ${Fmt.money(d.lastPay.amount)} on ${Fmt.date(d.lastPay.on)}.",
+            (if (d.soon) "due in the next ${SalaryWatch.LOOK_AHEAD_DAYS} days. " else "due next, from ${Fmt.dayMonth(d.dues.first().date)}. Nothing this week. ") + lands,
             style = MaterialTheme.typography.bodyMedium, color = Bento.Bone.copy(alpha = 0.85f),
         )
         Spacer(Modifier.height(12.dp))
         d.dues.forEach { item ->
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(Fmt.date(item.date), style = MaterialTheme.typography.labelMedium, color = Bento.Bone.copy(alpha = 0.6f), modifier = Modifier.width(64.dp))
+                Text(Fmt.dayMonth(item.date), style = MaterialTheme.typography.labelMedium, color = Bento.Bone.copy(alpha = 0.6f), modifier = Modifier.width(64.dp))
                 Column(Modifier.weight(1f)) {
                     Text(item.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                     Text(item.subtitle, style = MaterialTheme.typography.labelSmall, color = Bento.Bone.copy(alpha = 0.6f))
@@ -180,7 +194,7 @@ fun SalaryDelayCard(d: SalaryDelay, modifier: Modifier = Modifier) {
         Text(
             when {
                 short == null -> "Keep enough in the account these debit from. If the salary won't come in time, ask the lender to present the EMI a few days later: a bounce costs more."
-                short > 0 -> "${d.account!!.label} had ${Fmt.money(d.account.balance)} when last seen: ${Fmt.money(short)} short. Move money in before ${Fmt.date(d.dues.first().date)}, or ask the lender to present the EMI later."
+                short > 0 -> "${d.account!!.label} had ${Fmt.money(d.account.balance)} when last seen: ${Fmt.money(short)} short. Move money in before ${Fmt.dayMonth(d.dues.first().date)}${if (d.dues.any { it.isLoan }) ", or ask the lender to present the EMI later" else ""}."
                 else -> "${d.account!!.label} had ${Fmt.money(d.account.balance)} when last seen, enough for these. Hold off on big spends until the salary lands."
             },
             style = MaterialTheme.typography.bodySmall, color = if (short != null && short > 0) Bento.Coral else Bento.Lime,

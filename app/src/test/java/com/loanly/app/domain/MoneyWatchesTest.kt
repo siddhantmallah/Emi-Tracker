@@ -92,6 +92,18 @@ class MoneyWatchesTest {
         assertNull(CardFees.feeDate(card, null, today))
     }
 
+    @Test
+    fun aBounceChargeInsideAMissedEmiMessageIsAFee() {
+        val m = sms("VM-HDFCBK", "Your EMI of Rs 38,091.00 for Loan A/c XX1234 has bounced due to insufficient funds. Bounce charges of Rs 590 have been levied. -HDFC Bank", LocalDate.of(2026, 12, 6))
+        assertEquals(MessageKind.EMI_MISSED, m.kind)
+        val fee = FeeFinder.read(m, zone)!!
+        assertEquals(FeeType.BOUNCE, fee.type)
+        assertEquals(590.0, fee.amount, 0.01)
+        // A warning that a charge will be levied is not a fee taken.
+        val warn = sms("VM-HDFCBK", "Your EMI of Rs 38,091.00 for Loan A/c XX1234 has bounced. Bounce charges of Rs 590 will be levied. -HDFC Bank", LocalDate.of(2026, 12, 6))
+        assertNull(FeeFinder.read(warn, zone))
+    }
+
     // --- Tax-aware prepayment -------------------------------------------------------------------
 
     private val home = Loan(id = 1, name = "Home loan", type = LoanType.HOME, principal = 2_000_000.0, annualRate = 9.0, emi = 17_995.0, tenureMonths = 240, startDate = LocalDate.of(2025, 1, 1), dueDay = 5)
@@ -155,7 +167,9 @@ class MoneyWatchesTest {
         val s = summary(listOf(emiLoan), listOf(salaryIncome))
         assertEquals(3, SalaryWatch.credits(pays, 85_000.0, today, zone).size)
         // Usually by the 1st (30 Oct counts as November's, paid early); 11 Dec is ten days late.
-        val d = SalaryWatch.check(s, pays, emptyList(), null, today, zone)!!
+        // A card bill already overdue isn't one of the payments waiting on this salary.
+        val overdue = DueItem("Test Bank •• 1111", "Card bill", 20_000.0, today.minusDays(5), -5, isLoan = false, refId = 9, cardId = 9)
+        val d = SalaryWatch.check(s, pays, listOf(overdue), null, today, zone)!!
         assertEquals(LocalDate.of(2026, 12, 1), d.expectedOn)
         assertEquals(10L, d.daysLate)
         assertEquals("Bike loan", d.dues.single().title)
@@ -175,6 +189,29 @@ class MoneyWatchesTest {
         val loans = listOf(emiLoan.copy(dueDay = 5))
         assertNull(SalaryWatch.check(summary(loans, listOf(salaryIncome), mon), pays, emptyList(), null, mon, zone))
         assertNotNull(SalaryWatch.check(summary(loans, listOf(salaryIncome), tue), pays, emptyList(), null, tue, zone))
+    }
+
+    @Test
+    fun oneSalaryCreditIsEnoughToNoticeTheNextIsLate() {
+        // A new job: one salary so far, by NEFT from the company, nothing entered in Budgee.
+        val pay = sms(
+            "JM-HSBCIN",
+            "HSBC: A/c 003-123***-004 is credited with INR 91,500.00+ on 06NOV at 18.38.06 with UTR AUBLH26310000001 as NEFT from ABCD A/c ***0123 of ACME PRIVATE L*** . Your Avl Bal is INR 91,800.00 .",
+            LocalDate.of(2026, 11, 6),
+        )
+        assertEquals(1, SalaryWatch.credits(listOf(pay), 0.0, today, zone).size)
+        // The next EMI is on 5 Jan: not this week, but still what the late salary puts at risk.
+        val loans = listOf(emiLoan.copy(dueDay = 5))
+        val d = SalaryWatch.check(summary(loans), listOf(pay), emptyList(), null, today, zone)!!
+        // 6 Dec 2026 is a Sunday, so Monday the 7th; 11 Dec is four days on.
+        assertEquals(LocalDate.of(2026, 12, 7), d.expectedOn)
+        assertEquals(4L, d.daysLate)
+        assertFalse(d.soon)
+        assertEquals(LocalDate.of(2027, 1, 5), d.dues.single().date)
+        assertEquals(Tone.HEADS_UP, SalaryWatch.nudge(d).tone)
+        // The pay day the user entered counts when it is later than the one seen.
+        val twelfth = Income(source = "Salary", type = IncomeType.SALARY, amount = 91_500.0, creditDay = 12)
+        assertNull(SalaryWatch.check(summary(loans, listOf(twelfth)), listOf(pay), emptyList(), null, today, zone))
     }
 
     // --- Subscriptions --------------------------------------------------------------------------
@@ -338,6 +375,16 @@ class MoneyWatchesTest {
             SpendTxn(LocalDateTime.of(2026, 12, 6, 10, 0), 15_000.0, "Croma", SpendGroup.SHOPPING),
         )
         assertEquals(listOf("Amit Verma"), Lending.hints(txns, emptyList(), today).map { it.person })
+        // Money sent to the user's own account in another bank is not a loan.
+        val own = txns + SpendTxn(LocalDateTime.of(2026, 12, 7, 10, 0), 15_000.0, "PRIYA R NAIR", SpendGroup.PEOPLE)
+        assertEquals(listOf("Amit Verma"), Lending.hints(own, emptyList(), today, self = "Priya Nair").map { it.person })
+        assertFalse(Lending.isSelf("Priya Sharma", "Priya Nair"))
+        // Without the user's name: the same sum credited to another of their accounts that day.
+        val landed = sms("AX-AUBANK-S", "Credited INR 15,000.00 to A/c X1111 on 07-DEC-2026 Ref UPI/CR/123456789012/PRIYA R NAI. Bal INR 15,052.54. -AU Bank", LocalDate.of(2026, 12, 7))
+        val outgoing = sms("BT-YESBAK-S", "Your a/c no. XXXXXXXX2222 is debited  for Rs.15000.00 on 07-12-26 and a/c  XXXXXXXX111 credited (IMPS Ref no  123456789012). Warm Regards, YES Bank", LocalDate.of(2026, 12, 7))
+        val credits = Lending.credits(listOf(landed, outgoing), zone)
+        assertEquals(listOf(LocalDate.of(2026, 12, 7) to 15_000.0), credits)
+        assertEquals(listOf("Amit Verma"), Lending.hints(own, emptyList(), today, credits = credits).map { it.person })
         val noted = LentMoney(person = "Amit", amount = 15_000.0, lentOn = LocalDate.of(2026, 12, 5))
         assertTrue(Lending.hints(txns, listOf(noted), today).isEmpty())
     }

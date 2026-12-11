@@ -70,13 +70,15 @@ object FeeFinder {
         RegexOption.IGNORE_CASE,
     )
     private val CARD = Regex("""\bcard\b""", RegexOption.IGNORE_CASE)
+    private val CHARGE_OF = Regex("""(?:charges?|fee|penalty) (?:of )?(?:rs\.?|inr|₹)\s*(\d[\d,]*(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE)
+    private val TAKEN = Regex("""applied|levied|has been (?:debited|charged|added)|have been (?:debited|charged|added|levied)""", RegexOption.IGNORE_CASE)
     private val REVERSAL = Regex("""revers|refund|waived|credited""", RegexOption.IGNORE_CASE)
     private val TAIL = Regex("""(?:a/?c|acct|account|card)[^\d]{0,24}?(?:x+|\*+|•+|ending(?: with)?\s*|no\.?\s*)(\d{3,6})\b""", RegexOption.IGNORE_CASE)
 
     fun report(messages: List<DetectedMessage>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): FeeReport {
         val since = today.minusDays(WINDOW_DAYS)
         val fees = messages.asSequence()
-            .filter { it.kind == MessageKind.SPEND || it.kind == MessageKind.LOAN_CHARGE }
+            .filter { it.kind == MessageKind.SPEND || it.kind == MessageKind.LOAN_CHARGE || it.kind == MessageKind.EMI_MISSED }
             .mapNotNull { m -> read(m, zone)?.takeIf { !it.on.isBefore(since) && !it.on.isAfter(today) } }
             .sortedByDescending { it.on }
             .toList()
@@ -90,8 +92,12 @@ object FeeFinder {
 
     /** The fee in one message, or null when the message isn't a fee that was taken. */
     fun read(m: DetectedMessage, zone: ZoneId = ZoneId.systemDefault()): Fee? {
-        val amount = m.amount ?: return null
         val text = m.body
+        // "EMI of Rs 38,091 bounced; charges of Rs 500 levied": the fee is the charge, not the EMI.
+        val amount = if (m.kind == MessageKind.EMI_MISSED) {
+            if (!TAKEN.containsMatchIn(text)) return null
+            CHARGE_OF.find(text)?.groupValues?.get(1)?.replace(",", "")?.toDoubleOrNull() ?: return null
+        } else m.amount ?: return null
         if (!FEE_WORD.containsMatchIn(text) || WARNING.containsMatchIn(text) || REVERSAL.containsMatchIn(text)) return null
         // Banks take fees; a shop's "membership fee" or "convenience fee" is just a purchase.
         val bank = (m.lender ?: Lenders.fromSender(m.sender))?.let(Lenders::displayName) ?: return null
