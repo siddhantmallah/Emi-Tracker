@@ -25,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
@@ -36,21 +37,33 @@ import com.loanly.app.data.CardNetwork
 import com.loanly.app.data.CardPayment
 import com.loanly.app.data.CreditCard
 import com.loanly.app.domain.BillState
+import com.loanly.app.domain.CardFees
 import com.loanly.app.domain.CardInsights
+import com.loanly.app.domain.CardSpend
+import com.loanly.app.domain.CardStatement
 import com.loanly.app.domain.CardStatus
 import com.loanly.app.domain.CardTracker
 import com.loanly.app.domain.CardsOverview
+import com.loanly.app.domain.FeeWaiver
 import com.loanly.app.domain.FinanceSummary
 import com.loanly.app.domain.FoundCard
 import com.loanly.app.domain.NudgeAction
 import com.loanly.app.scan.CardCatalog
 import com.loanly.app.scan.Lenders
+import com.loanly.app.scan.ScannedCard
+import com.loanly.app.scan.SensitiveText
 import com.loanly.app.ui.components.*
+import com.loanly.app.ui.components.DropdownInput
+import com.loanly.app.ui.components.FeeWaiverTile
 import com.loanly.app.ui.theme.Bento
 import com.loanly.app.ui.theme.Grotesk
+import com.loanly.app.ui.theme.Pastel
 import com.loanly.app.util.Fmt
+import com.loanly.app.util.MonthDays
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
+import java.time.Month
+import java.time.format.TextStyle
+import java.util.Locale
 import kotlin.math.roundToInt
 
 // ---------------------------------------------------------------------------------------------
@@ -115,7 +128,7 @@ private fun DuesHero(o: CardsOverview, modifier: Modifier = Modifier) {
     BentoTile(modifier.fillMaxWidth(), color = Bento.Ink, contentColor = Bento.Bone, padding = 20.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (o.totalDue > 0) "Total due across ${o.cards.count { it.isDue }} card${if (o.cards.count { it.isDue } == 1) "" else "s"}" else "Card bills",
+                if (o.totalDue > 0) "Total due across ${Fmt.plural(o.cards.count { it.isDue }, "card")}" else "Card bills",
                 style = MaterialTheme.typography.labelLarge, color = Bento.Bone.copy(alpha = 0.7f), modifier = Modifier.weight(1f),
             )
             if (next != null) DueChip(next)
@@ -125,7 +138,13 @@ private fun DuesHero(o: CardsOverview, modifier: Modifier = Modifier) {
             CountUpText(o.totalDue, Fmt::money, MaterialTheme.typography.displaySmall.copy(fontFamily = Grotesk, fontWeight = FontWeight.Bold), color = Bento.Bone)
             if (o.minDue > 0) Text("Minimum to stay on time: ${Fmt.money(o.minDue)}", style = MaterialTheme.typography.bodyMedium, color = Bento.Bone.copy(alpha = 0.7f))
         } else {
-            Text("All paid", style = MaterialTheme.typography.displaySmall.copy(fontFamily = Grotesk, fontWeight = FontWeight.Bold), color = urgencyColor(0f))
+            // "All paid" only once a bill has come in and been cleared.
+            val anyBill = o.cards.any { it.state != BillState.NO_BILL }
+            Text(
+                if (anyBill) "All paid" else "No bills yet",
+                style = MaterialTheme.typography.displaySmall.copy(fontFamily = Grotesk, fontWeight = FontWeight.Bold),
+                color = if (anyBill) urgencyColor(0f) else Bento.Bone,
+            )
         }
         o.utilization?.let { u ->
             Spacer(Modifier.height(14.dp))
@@ -140,7 +159,7 @@ private fun DuesHero(o: CardsOverview, modifier: Modifier = Modifier) {
             Spacer(Modifier.height(12.dp))
             Text(
                 "Next: ${CardTracker.cardTitle(next.card)} · ${Fmt.money(next.leftToPay)} ${CardTracker.dueLabel(next).replaceFirstChar { it.lowercase() }}",
-                style = MaterialTheme.typography.bodyMedium, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium, color = accent, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -170,14 +189,15 @@ fun DueChip(s: CardStatus, modifier: Modifier = Modifier) {
     val u = CardTracker.urgency(s)
     val target = urgencyColor(u)
     val color by animateColorAsState(target, tween(600), label = "due")
+    // Read inside the dot's layer, so the pulse doesn't recompose the chip.
     val pulse = if (s.state == BillState.OVERDUE || (s.isDue && (s.daysToDue ?: 9) <= 1)) {
-        rememberInfiniteTransition(label = "pulse").animateFloat(1f, 0.55f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "a").value
-    } else 1f
+        rememberInfiniteTransition(label = "pulse").animateFloat(1f, 0.55f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "a")
+    } else null
     Row(
         modifier.clip(CircleShape).background(color.copy(alpha = 0.18f)).border(1.dp, color.copy(alpha = 0.5f), CircleShape).padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(7.dp).graphicsLayer { alpha = pulse }.clip(CircleShape).background(color))
+        Box(Modifier.size(7.dp).graphicsLayer { alpha = pulse?.value ?: 1f }.clip(CircleShape).background(color))
         Spacer(Modifier.width(6.dp))
         Text(CardTracker.dueLabel(s), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = color)
     }
@@ -239,7 +259,7 @@ private fun FoundCards(found: List<FoundCard>, onAdd: (FoundCard) -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(listOfNotNull(f.issuer, f.name).joinToString(" "), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        listOfNotNull(f.last4?.let { "··$it" }, f.network?.label, f.limit?.let { "limit ${Fmt.compact(it)}" }, "${f.messages} message${if (f.messages == 1) "" else "s"}").joinToString(" · "),
+                        listOfNotNull(f.last4?.let { "•••• $it" }, f.network?.label, f.limit?.let { "limit ${Fmt.compact(it)}" }, "${f.messages} message${if (f.messages == 1) "" else "s"}").joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, color = Bento.Ink.copy(alpha = 0.7f),
                     )
                 }
@@ -265,6 +285,7 @@ fun CardDetailScreen(
     onSaveBill: (CardBill) -> Unit,
     onDeleteBill: (Long) -> Unit,
     onNudge: (NudgeAction) -> Unit,
+    waiver: FeeWaiver? = null,
 ) {
     LoanlyScaffold(
         title = status?.let { CardTracker.cardTitle(it.card) } ?: "Card",
@@ -280,7 +301,7 @@ fun CardDetailScreen(
         var payPart by remember { mutableStateOf(false) }
         var editBill by remember { mutableStateOf(false) }
         val nudges = remember(overview, summary, Fmt.region) {
-            overview?.let { o -> CardInsights.nudges(o, summary, today).filter { n -> n.key.endsWith("-${s.card.id}") || n.action == NudgeAction.OpenCard(s.card.id) } }.orEmpty()
+            overview?.let { o -> CardInsights.nudges(o, summary, today).filter { n -> n.action == NudgeAction.OpenCard(s.card.id) } }.orEmpty()
                 .map { if (it.action == NudgeAction.OpenCard(s.card.id)) it.copy(action = null, actionLabel = null) else it }
         }
         val cycle = s.spends.filter { it.on >= s.cycleStart }
@@ -294,6 +315,7 @@ fun CardDetailScreen(
             item("bill") { BillTile(s, onMarkPaid = { onPay(CardPayment(cardId = s.card.id, paidOn = today, amount = s.leftToPay, note = "Marked paid")) }, onPayPart = { payPart = true }, onEditBill = { editBill = true }) }
             if (nudges.isNotEmpty()) item("nudges") { ContextRail(nudges, onNudge, title = "About this card") }
             item("limit") { LimitTile(s) }
+            item("fee") { FeeWaiverTile(waiver, remember(s.card) { CardFees.terms(s.card) }, today, onEdit) }
             item("spent-title") {
                 SectionTitle("Spent this cycle · ${Fmt.money(cycle.sumOf { it.amount })}")
                 Text(
@@ -317,7 +339,7 @@ fun CardDetailScreen(
             }
             if (s.payments.isNotEmpty()) {
                 item("pay-title") { SectionTitle("Payments") }
-                items(s.payments.take(12), key = { "pay-${it.on}-${it.amount}-${it.paymentId}" }) { p ->
+                items(s.payments.take(12), key = { "pay-${it.key}" }) { p ->
                     PaymentRow(p.on, p.amount, p.fromSms, onDelete = p.paymentId?.let { id -> { onDeletePayment(id) } })
                 }
             }
@@ -349,18 +371,13 @@ fun CardDetailScreen(
                     CardBill(id = b.billId!!, cardId = s.card.id, dueDate = b.dueDate, totalDue = b.totalDue, minDue = b.minDue, statementDate = b.statementDate)
                 },
                 fromSms = s.bill?.takeIf { it.fromSms },
-                defaultDue = s.card.dueDay?.let { d -> nextDay(d, today) } ?: today.plusDays(15),
+                defaultDue = s.card.dueDay?.let { d -> MonthDays.onOrAfter(d, today) } ?: today.plusDays(15),
                 onDismiss = { editBill = false },
                 onSave = { onSaveBill(it); editBill = false },
                 onDelete = { onDeleteBill(it); editBill = false },
             )
         }
     }
-}
-
-private fun nextDay(day: Int, today: LocalDate): LocalDate {
-    val d = today.withDayOfMonth(minOf(day, today.lengthOfMonth()))
-    return if (d.isBefore(today)) today.plusMonths(1).let { it.withDayOfMonth(minOf(day, it.lengthOfMonth())) } else d
 }
 
 @Composable
@@ -370,7 +387,7 @@ private fun BillTile(s: CardStatus, onMarkPaid: () -> Unit, onPayPart: () -> Uni
     BentoTile(Modifier.fillMaxWidth(), color = Bento.Ink, contentColor = Bento.Bone, padding = 20.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                bill?.let { (it.statementDate ?: it.dueDate.minusDays(20)).month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH) + " bill" } ?: "No bill yet",
+                bill?.let { CardTracker.statementOf(it).month.getDisplayName(TextStyle.FULL, Locale.ENGLISH) + " bill" } ?: "No bill yet",
                 style = MaterialTheme.typography.labelLarge, color = Bento.Bone.copy(alpha = 0.7f), modifier = Modifier.weight(1f),
             )
             DueChip(s)
@@ -464,10 +481,8 @@ private fun LimitTile(s: CardStatus) {
 
 /** This cycle's biggest payees as logo chips. */
 @Composable
-private fun TopPayees(spends: List<com.loanly.app.domain.CardSpend>) {
-    val top = remember(spends) {
-        spends.filter { it.payee != null }.groupBy { it.payee!! }.map { (p, l) -> p to l.sumOf { it.amount } }.sortedByDescending { it.second }.take(6)
-    }
+private fun TopPayees(spends: List<CardSpend>) {
+    val top = remember(spends) { CardInsights.topPayees(spends).take(6) }
     if (top.size < 2) return
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         top.forEach { (payee, total) ->
@@ -475,7 +490,7 @@ private fun TopPayees(spends: List<com.loanly.app.domain.CardSpend>) {
                 Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BrandOrIcon(listOf(payee), Lucide.Store, pastelFor(payee), size = 28.dp)
+                BrandOrIcon(listOf(payee), Lucide.Store, Pastel.forKey(payee), size = 28.dp)
                 Spacer(Modifier.width(8.dp))
                 Text(Brands.displayName(payee), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
                 Spacer(Modifier.width(6.dp))
@@ -485,13 +500,10 @@ private fun TopPayees(spends: List<com.loanly.app.domain.CardSpend>) {
     }
 }
 
-private val pastels = listOf(Color(0xFFD7F86E), Color(0xFFD9D2FF), Color(0xFFFFCBB8), Color(0xFFBFE3FF), Color(0xFFFFE58F), Color(0xFFBEF0D3), Color(0xFFFFC8E1))
-private fun pastelFor(key: String) = pastels[(key.hashCode() and 0x7fffffff) % pastels.size]
-
 @Composable
 private fun SpendRow(payee: String?, on: LocalDate, amount: Double) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        BrandOrIcon(listOf(payee), Lucide.ShoppingBag, pastelFor(payee ?: "card"), size = 42.dp)
+        BrandOrIcon(listOf(payee), Lucide.ShoppingBag, Pastel.forKey(payee ?: "card"), size = 42.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(payee?.let(Brands::displayName) ?: "Card spend", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -539,7 +551,7 @@ private fun AmountDialog(title: String, label: String, initial: Double?, onDismi
 private fun BillDialog(
     cardId: Long,
     existing: CardBill?,
-    fromSms: com.loanly.app.domain.CardStatement?,
+    fromSms: CardStatement?,
     defaultDue: LocalDate,
     onDismiss: () -> Unit,
     onSave: (CardBill) -> Unit,
@@ -598,17 +610,21 @@ fun CardEditScreen(
     onSave: (CreditCard) -> Unit,
     onDelete: (CreditCard) -> Unit,
     onScan: () -> Unit = {},
-    scanned: com.loanly.app.scan.ScannedCard? = null,
+    scanned: ScannedCard? = null,
     onScanUsed: () -> Unit = {},
 ) {
     var issuer by rememberSaveable { mutableStateOf(existing?.issuer ?: "") }
     var name by rememberSaveable { mutableStateOf(existing?.name ?: "") }
     var last4 by rememberSaveable { mutableStateOf(existing?.last4 ?: "") }
-    var network by rememberSaveable { mutableStateOf(existing?.network ?: CardNetwork.VISA) }
+    // Unknown until the user picks one or a scan reads it.
+    var network by rememberSaveable { mutableStateOf(existing?.network ?: CardNetwork.OTHER) }
     var limit by rememberSaveable { mutableStateOf(existing?.creditLimit?.let(Fmt::plain) ?: "") }
     var statementDay by rememberSaveable { mutableStateOf(existing?.statementDay?.toString() ?: "") }
     var dueDay by rememberSaveable { mutableStateOf(existing?.dueDay?.toString() ?: "") }
     var design by rememberSaveable { mutableStateOf(existing?.design ?: "") }
+    var annualFee by rememberSaveable { mutableStateOf(existing?.annualFee?.let(Fmt::plain) ?: "") }
+    var waiverSpend by rememberSaveable { mutableStateOf(existing?.feeWaiverSpend?.let(Fmt::plain) ?: "") }
+    var feeMonth by rememberSaveable { mutableStateOf(existing?.feeMonth) }
     var showErrors by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     LaunchedEffect(scanned) {
@@ -631,6 +647,7 @@ fun CardEditScreen(
         id = existing?.id ?: 0, issuer = issuer.trim().ifBlank { "Your bank" }, name = name.trim(), last4 = last4.trim(), network = network,
         creditLimit = Fmt.parse(limit), statementDay = statementDay.toIntOrNull(), dueDay = dueDay.toIntOrNull(), design = design,
         notes = existing?.notes.orEmpty(),
+        annualFee = Fmt.parse(annualFee), feeWaiverSpend = Fmt.parse(waiverSpend), feeMonth = feeMonth,
     )
 
     LoanlyScaffold(
@@ -642,11 +659,12 @@ fun CardEditScreen(
             Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { CreditCardFace(card, shine = true) }
             ScanCardTile(existing == null, onScan)
 
-            TextInput(issuer, { issuer = it }, "Bank", error = err("issuer"))
+            // A card number typed into a text field is masked as it is typed, so it never sits in saved state.
+            TextInput(issuer, { issuer = SensitiveText.scrub(it) }, "Bank", error = err("issuer"))
             val issuerHints = remember(issuer) { commonIssuers.filter { issuer.isBlank() || (it.contains(issuer, true) && !it.equals(issuer, true)) }.take(8) }
             SuggestionChips(issuerHints, { issuer = it })
 
-            TextInput(name, { name = it }, "Card name (optional)", supporting = "Regalia, Amazon Pay, SimplyCLICK…")
+            TextInput(name, { name = SensitiveText.scrub(it) }, "Card name (optional)", supporting = "Regalia, Amazon Pay, SimplyCLICK…")
             val nameHints = remember(issuer, name) { CardCatalog.namesFor(Lenders.fromText(issuer) ?: issuer).filter { name.isBlank() || it.contains(name, true) && !it.equals(name, true) }.take(8) }
             SuggestionChips(nameHints, { picked ->
                 name = picked
@@ -670,6 +688,26 @@ fun CardEditScreen(
                 NumberInput(statementDay, { statementDay = it }, "Statement day", Modifier.weight(1f), decimal = false, error = err("statement"))
                 NumberInput(dueDay, { dueDay = it }, "Due day", Modifier.weight(1f), decimal = false, error = err("due"))
             }
+
+            FieldLabel("Annual fee")
+            val usual = remember(issuer, name) { CardFees.terms(card.copy(annualFee = null, feeWaiverSpend = null)) }
+            Text(
+                when {
+                    usual.free -> "$name is usually lifetime free. Set a fee only if your bank charges one."
+                    usual.fee != null -> "Usually ${Fmt.money(usual.fee)} a year" + (usual.waiverSpend?.let { ", waived when you spend ${Fmt.compact(it)} in the card year" } ?: ", with no spend waiver") + ". Leave blank to use that, or enter your card's terms."
+                    else -> "Budgee warns when the spend that waives the fee is within reach, and when it isn't worth chasing."
+                },
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NumberInput(annualFee, { annualFee = it }, "Fee a year", Modifier.weight(1f), prefix = Fmt.symbol + " ")
+                NumberInput(waiverSpend, { waiverSpend = it }, "Waived at spend", Modifier.weight(1f), prefix = Fmt.symbol + " ")
+            }
+            DropdownInput(
+                "Month the fee is charged", listOf<Int?>(null) + (1..12).toList(), feeMonth,
+                { m -> m?.let { Month.of(it).getDisplayName(TextStyle.FULL, Locale.getDefault()) } ?: "Not sure (found from the fee SMS)" },
+                { feeMonth = it },
+            )
 
             FieldLabel("Look")
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -708,8 +746,8 @@ private fun FinishSwatch(f: CardFinish?, selected: Boolean, onClick: () -> Unit)
                 .size(56.dp, 36.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(
-                    if (f == null) androidx.compose.ui.graphics.Brush.linearGradient(listOf(Bento.Bone, Bento.Sand))
-                    else androidx.compose.ui.graphics.Brush.linearGradient(f.colors),
+                    if (f == null) Brush.linearGradient(listOf(Bento.Bone, Bento.Sand))
+                    else Brush.linearGradient(f.colors),
                 )
                 .border(if (selected) 2.5.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.1f), RoundedCornerShape(8.dp)),
             contentAlignment = Alignment.Center,
@@ -720,9 +758,6 @@ private fun FinishSwatch(f: CardFinish?, selected: Boolean, onClick: () -> Unit)
         Text(f?.label ?: "Bank", style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
-
-/** For the Home due list: days until a card's bill. */
-fun CardStatus.daysLeft(today: LocalDate): Long? = bill?.let { ChronoUnit.DAYS.between(today, it.dueDate) }
 
 /** Fill the form from the card itself. */
 @Composable

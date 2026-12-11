@@ -7,11 +7,18 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.loanly.app.LoanlyApp
+import com.loanly.app.data.LoanType
+import com.loanly.app.data.Region
 import com.loanly.app.domain.Alert
 import com.loanly.app.domain.AlertType
-import com.loanly.app.domain.NotifyRules
-import com.loanly.app.domain.SpendIntel
 import com.loanly.app.domain.BounceGuard
+import com.loanly.app.domain.CardTracker
+import com.loanly.app.domain.GoldRisk
+import com.loanly.app.domain.GoldWatch
+import com.loanly.app.domain.Lending
+import com.loanly.app.domain.NotifyRules
+import com.loanly.app.domain.SalaryWatch
+import com.loanly.app.domain.SpendIntel
 import com.loanly.app.ui.screens.GuardText
 import kotlinx.coroutines.flow.first
 import java.time.Duration
@@ -35,12 +42,35 @@ class DueReminderWorker(context: Context, params: WorkerParameters) : CoroutineW
         val alerts = mutableListOf<Alert>()
         alerts += NotifyRules.dues(summary.upcomingDues(withinDays = 2), settings.alertsSent)
         // Three days out, warn if an account can't cover the auto-debits about to hit it.
-        BounceGuard.report(summary, messages, today, settings.loanAccounts).urgent(3)?.let { plan ->
+        val guard = BounceGuard.report(summary, messages, today, settings.loanAccounts)
+        guard.urgent(3)?.let { plan ->
             val day = plan.debits.firstOrNull()?.date ?: today
             alerts += Alert(
                 AlertType.BOUNCE, "bounce|${plan.account?.key}|$day", GuardText.title(plan, today), GuardText.body(plan, today),
                 route = "bounce-guard", brand = plan.account?.bank, urgent = true,
             )
+        }
+        // The salary is late and EMIs or auto-debits are about to go out anyway.
+        val cards = CardTracker.overview(repo.cards.first(), repo.cardBills.first(), repo.cardPayments.first(), messages, today)
+        SalaryWatch.check(summary, messages, CardTracker.dues(cards, today), guard, today)?.let { d ->
+            val n = SalaryWatch.nudge(d)
+            alerts += Alert(AlertType.BOUNCE, "salary|${d.expectedOn}", n.title, n.body, route = "bounce-guard", urgent = (d.shortBy ?: 0.0) > 0)
+        }
+        // Gold loans near or past the lender's limit after a price fall: at most once a week per level.
+        if (summary.activeLoans.any { it.loan.type == LoanType.GOLD && (it.loan.goldGrams ?: 0.0) > 0 }) {
+            val quote = container.goldPrices.quote(settings.region.currencyCode)
+            GoldWatch.checks(summary.activeLoans, quote, settings.region == Region.INDIA).forEach { c ->
+                val n = GoldWatch.nudge(c, today) ?: return@forEach
+                val week = today.minusDays(today.dayOfWeek.value - 1L)
+                alerts += Alert(
+                    AlertType.LOAN_EVENTS, "gold|${c.status.loan.id}|${c.risk}|$week", n.title, n.body,
+                    route = "loan/${c.status.loan.id}", urgent = c.risk >= GoldRisk.MARGIN_CALL,
+                )
+            }
+        }
+        // Money lent that's due back: a nudge to send the reminder.
+        Lending.nudges(repo.lent.first(), today).forEach { n ->
+            alerts += Alert(AlertType.DUES, n.key, n.title, n.body, route = "lent")
         }
         val txns = SpendIntel.transactions(messages, learned = SpendIntel.parseLearned(settings.learnedGroups))
         NotifyRules.weekly(today, txns, summary, settings.alertsSent)?.let { alerts += it }

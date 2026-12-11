@@ -129,7 +129,6 @@ object Lucide {
     val ShoppingBag @Composable get() = v(L.drawable.lucide_ic_shopping_bag)
     val Zap @Composable get() = v(L.drawable.lucide_ic_zap)
     val ScanLine @Composable get() = v(L.drawable.lucide_ic_scan_line)
-    val Camera @Composable get() = v(L.drawable.lucide_ic_camera)
     val Flashlight @Composable get() = v(L.drawable.lucide_ic_flashlight)
     val FlashlightOff @Composable get() = v(L.drawable.lucide_ic_flashlight_off)
     val Wifi @Composable get() = v(L.drawable.lucide_ic_wifi)

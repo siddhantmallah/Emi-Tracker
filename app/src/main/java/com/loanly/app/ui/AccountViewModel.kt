@@ -11,6 +11,9 @@ import com.loanly.app.LoanlyApp
 import com.loanly.app.cloud.AccountManager
 import com.loanly.app.data.AppSettings
 import com.loanly.app.data.ThemeMode
+import com.loanly.app.domain.ClosureStep
+import com.loanly.app.domain.LoanClosure
+import com.loanly.app.domain.TaxProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -76,6 +79,9 @@ class AccountViewModel(private val c: AppContainer) : ViewModel() {
     }
     fun refreshAi() = viewModelScope.launch { c.learner.refreshEngine() }
     fun setLoanAccount(loanId: Long, accountKey: String?) = viewModelScope.launch { c.settings.setLoanAccount(loanId, accountKey) }
+    fun setTaxProfile(tax: TaxProfile) = viewModelScope.launch { c.settings.setTaxProfile(tax) }
+    fun setClosureStep(loanId: Long, step: ClosureStep, done: Boolean) =
+        viewModelScope.launch { c.settings.setClosureStep(LoanClosure.key(loanId, step), done) }
     fun setBudget(key: String, amount: Double?) = viewModelScope.launch { c.settings.setBudgets(mapOf(key to amount)) }
     fun setBudgets(budgets: Map<String, Double>) = viewModelScope.launch { c.settings.setBudgets(budgets) }
     fun setRegion(region: com.loanly.app.data.Region) = viewModelScope.launch {

@@ -4,6 +4,7 @@ package com.loanly.app.ui.screens
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -38,6 +39,8 @@ fun LoanEditScreen(existingStatus: LoanStatus?, onSave: (Loan, Double?) -> Unit,
     var outstanding by rememberSaveable { mutableStateOf("") }
     var accountTail by rememberSaveable { mutableStateOf(existing?.accountTail ?: "") }
     var notes by rememberSaveable { mutableStateOf(existing?.notes ?: "") }
+    var goldGrams by rememberSaveable { mutableStateOf(existing?.goldGrams?.let(Fmt::plain) ?: "") }
+    var goldKarat by rememberSaveable { mutableStateOf(existing?.goldKarat ?: 22) }
     var showErrors by remember { mutableStateOf(false) }
 
     val p = Fmt.parse(principal)
@@ -83,6 +86,17 @@ fun LoanEditScreen(existingStatus: LoanStatus?, onSave: (Loan, Double?) -> Unit,
             TextInput(name, { name = it }, "Loan name", supporting = "e.g. Home loan, Car loan", error = err("name"))
             DropdownInput("Loan type", LoanType.entries, type, { it.label }, { type = it }, optionIcon = { it.icon })
             TextInput(lender, { lender = it }, "Bank / lender (optional)")
+            if (type == LoanType.GOLD) {
+                NumberInput(
+                    goldGrams, { goldGrams = it }, "Gold pledged", suffix = "grams",
+                    supporting = "Net weight on your pledge receipt. Budgee checks it against the gold price and warns before a fall puts you over the lender's limit.",
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(24, 22, 18).forEach { k ->
+                        FilterChip(selected = goldKarat == k, onClick = { goldKarat = k }, label = { Text("${k}K") })
+                    }
+                }
+            }
             NumberInput(principal, { principal = it }, "Loan amount (principal)", prefix = Fmt.symbol + " ", error = err("principal"))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 NumberInput(rate, { rate = it }, "Interest rate", Modifier.weight(1f), suffix = "% p.a.", error = err("rate"))
@@ -154,6 +168,8 @@ fun LoanEditScreen(existingStatus: LoanStatus?, onSave: (Loan, Double?) -> Unit,
                                 dueDay = d!!,
                                 notes = notes.trim(),
                                 accountTail = accountTail.trim(),
+                                goldGrams = if (type == LoanType.GOLD) Fmt.parse(goldGrams)?.takeIf { it > 0 } else null,
+                                goldKarat = if (type == LoanType.GOLD) goldKarat else null,
                             ),
                             outstandingValue,
                         )

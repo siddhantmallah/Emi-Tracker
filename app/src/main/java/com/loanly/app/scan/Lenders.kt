@@ -52,6 +52,7 @@ object Lenders {
         Lender("Citi", listOf("citi", "citibank")),
         Lender("Standard Chartered", listOf("standard chartered", "scbank", "stanc")),
         Lender("American Express", listOf("amex", "american express")),
+        Lender("OneCard", listOf("onecard", "onecrd")),
         Lender("DMI Finance", listOf("dmi finance", "dmifin")),
     )
     private val BY_NAME = ALL.associateBy { it.name }

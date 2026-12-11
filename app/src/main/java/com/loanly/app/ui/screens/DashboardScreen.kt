@@ -2,19 +2,20 @@
 
 package com.loanly.app.ui.screens
 
-import com.loanly.app.ui.components.SpendMeter
-import androidx.compose.foundation.layout.widthIn
-import com.loanly.app.ui.components.LocalRailPadding
-import com.loanly.app.ui.components.Panes
-import com.loanly.app.ui.components.ReadableWidth
-import com.loanly.app.ui.components.WideWidth
-import com.loanly.app.ui.components.WidthClass
-import com.loanly.app.ui.components.widthClass
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,21 +24,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -50,13 +45,32 @@ import com.loanly.app.data.DetectedMessage
 import com.loanly.app.data.MessageKind
 import com.loanly.app.data.Region
 import com.loanly.app.data.ReviewState
+import com.loanly.app.domain.BounceGuardReport
+import com.loanly.app.domain.BudgetReport
+import com.loanly.app.domain.CardTracker
+import com.loanly.app.domain.CardsOverview
+import com.loanly.app.domain.ContextEngine
 import com.loanly.app.domain.DueItem
 import com.loanly.app.domain.FinanceSummary
+import com.loanly.app.domain.GuardLevel
+import com.loanly.app.domain.Insight
 import com.loanly.app.domain.InsightsEngine
+import com.loanly.app.domain.Nudge
+import com.loanly.app.domain.NudgeAction
+import com.loanly.app.domain.PayoffPlanner
 import com.loanly.app.domain.Severity
+import com.loanly.app.domain.SpendReport
+import com.loanly.app.domain.Tone
 import com.loanly.app.scan.MessageMatcher
 import com.loanly.app.scan.receivedOn
 import com.loanly.app.ui.components.*
+import com.loanly.app.ui.components.LocalRailPadding
+import com.loanly.app.ui.components.Panes
+import com.loanly.app.ui.components.ReadableWidth
+import com.loanly.app.ui.components.SpendMeter
+import com.loanly.app.ui.components.WideWidth
+import com.loanly.app.ui.components.WidthClass
+import com.loanly.app.ui.components.widthClass
 import com.loanly.app.ui.theme.Bento
 import com.loanly.app.ui.theme.FlowColors
 import com.loanly.app.ui.theme.HeroNumber
@@ -67,8 +81,11 @@ import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.sin
 
 @Composable
 fun DashboardScreen(
@@ -84,10 +101,10 @@ fun DashboardScreen(
     onOpenSettings: () -> Unit,
     onOpenCalculator: () -> Unit,
     onOpenSpending: () -> Unit,
-    spend: com.loanly.app.domain.SpendReport?,
-    guard: com.loanly.app.domain.BounceGuardReport?,
+    spend: SpendReport?,
+    guard: BounceGuardReport?,
     onOpenGuard: () -> Unit,
-    budgets: com.loanly.app.domain.BudgetReport? = null,
+    budgets: BudgetReport? = null,
     onOpenBudgets: () -> Unit = {},
     onTickDue: (DueItem) -> Unit,
     autoTracking: Boolean,
@@ -99,8 +116,10 @@ fun DashboardScreen(
     onSignIn: () -> Unit,
     askAnalytics: Boolean,
     onAnswerAnalytics: (Boolean) -> Unit,
-    cards: com.loanly.app.domain.CardsOverview? = null,
+    cards: CardsOverview? = null,
     onOpenCard: (Long) -> Unit = {},
+    lookouts: List<Nudge> = emptyList(),
+    onNudge: (NudgeAction) -> Unit = {},
 ) {
     val bottomBar = LocalBottomBarPadding.current
     val wide = widthClass() == WidthClass.EXPANDED
@@ -119,15 +138,16 @@ fun DashboardScreen(
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomBar + 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Header(region, onRegionChange, onAddLoan, onAddExpense, onAddIncome, onOpenSettings, onOpenMessages, onOpenCalculator, context = summary?.let { com.loanly.app.domain.ContextEngine.headline(it) })
+        Header(region, onRegionChange, onAddLoan, onAddExpense, onAddIncome, onOpenSettings, onOpenMessages, onOpenCalculator, context = summary?.let { ContextEngine.headline(it) })
         if (askAnalytics) AnalyticsConsentTile(onAnswerAnalytics)
         when {
             summary == null -> Box(Modifier.fillMaxWidth().height(320.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            summary.isEmpty -> Welcome(onAddIncome, onAddLoan, onAddExpense, onLoadSample, signedIn, onSignIn)
+            // Cards count as a start too: someone who only tracks cards gets the dashboard.
+            summary.isEmpty && cards?.cards.isNullOrEmpty() -> Welcome(onAddIncome, onAddLoan, onAddExpense, onLoadSample, signedIn, onSignIn)
             else -> BentoGrid(
                 summary, onAddIncome, onAddLoan, onOpenLoan, onOpenExpense, onOpenPlan, onOpenCashFlow,
                 onOpenMessages, onTickDue, autoTracking, messages, region, spend, onOpenSpending, guard, onOpenGuard,
-                budgets, onOpenBudgets, wide, cards, onOpenCard,
+                budgets, onOpenBudgets, wide, cards, onOpenCard, lookouts, onNudge,
             )
         }
     }
@@ -281,24 +301,27 @@ private fun BentoGrid(
     autoTracking: Boolean,
     messages: List<DetectedMessage>,
     region: Region,
-    spend: com.loanly.app.domain.SpendReport?,
+    spend: SpendReport?,
     onOpenSpending: () -> Unit,
-    guard: com.loanly.app.domain.BounceGuardReport?,
+    guard: BounceGuardReport?,
     onOpenGuard: () -> Unit,
-    budgets: com.loanly.app.domain.BudgetReport?,
+    budgets: BudgetReport?,
     onOpenBudgets: () -> Unit,
     wide: Boolean = false,
-    cards: com.loanly.app.domain.CardsOverview? = null,
+    cards: CardsOverview? = null,
     onOpenCard: (Long) -> Unit = {},
+    lookouts: List<Nudge> = emptyList(),
+    onNudge: (NudgeAction) -> Unit = {},
 ) {
     // A bounce on the way goes above everything else; a calm guard sits lower down.
-    val urgentGuard = guard?.worst?.level?.let { it == com.loanly.app.domain.GuardLevel.SHORT || it == com.loanly.app.domain.GuardLevel.TIGHT } == true
+    val urgentGuard = guard?.worst?.level?.let { it == GuardLevel.SHORT || it == GuardLevel.TIGHT } == true
     val insights = remember(s, Fmt.region) { InsightsEngine.generate(s).filter { it.severity != Severity.GOOD } }
     val dues = remember(s, messages, cards) {
         // Tracked cards bring their own bills; SMS bills fill in for banks without a card added.
-        val tracked = cards?.cards.orEmpty().mapNotNull { com.loanly.app.domain.CardTracker.issuerKey(it.card.issuer) }.toSet()
-        val cardDues = cards?.let { com.loanly.app.domain.CardTracker.dues(it, s.today) }.orEmpty().filter { it.daysAway <= 30 }
-        val smsBills = billsFromMessages(messages, s.today).filter { com.loanly.app.domain.CardTracker.issuerKey(it.title.removeSuffix(" bill")) !in tracked }
+        // A bank's bill SMS shows on its own only when none of that bank's cards are tracked.
+        val tracked = cards?.cards.orEmpty().mapNotNull { CardTracker.issuerKey(it.card.issuer) }.toSet()
+        val cardDues = cards?.let { CardTracker.dues(it, s.today) }.orEmpty().filter { it.daysAway <= 30 }
+        val smsBills = billsFromMessages(messages.filter { CardTracker.issuerKey(it.lender ?: it.sender) !in tracked }, s.today)
         (s.upcomingDues(30) + cardDues + smsBills).sortedWith(compareBy<DueItem> { it.date }.thenByDescending { it.amount })
     }
     val reviewCount = remember(messages) { messages.count { it.state == ReviewState.NEW } }
@@ -321,6 +344,8 @@ private fun BentoGrid(
         }
         DebtFreeTile(s, Modifier.weight(1f).fillMaxHeight().popIn(3), onOpenPlan, onAddLoan)
     }
+    // Money slipping away unnoticed: a longer loan, bank fees, a yearly bill, a card statement.
+    if (lookouts.isNotEmpty()) ContextRail(lookouts, onNudge, Modifier.popIn(4), title = "Worth a look")
     budgets?.let { BudgetAlertTile(it, onOpenBudgets, Modifier.popIn(4)) }
     insights.firstOrNull()?.let { InsightTile(it, Modifier.popIn(4), onOpenPlan) }
     UpNextTile(dues, Modifier.popIn(5), onTickDue) { d ->
@@ -363,7 +388,7 @@ private fun BentoGrid(
 @Composable
 private fun HeroTile(s: FinanceSummary, modifier: Modifier, onOpen: () -> Unit) {
     val g = LocalGlass.current
-    val month = s.today.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)
+    val month = s.today.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
     BentoTile(modifier.fillMaxWidth(), color = g.heroColor, contentColor = g.onHero, onClick = onOpen, onClickLabel = "Open cash flow", padding = 20.dp) {
         Text("Free cash · $month", style = MaterialTheme.typography.labelLarge, color = g.heroMuted)
         Spacer(Modifier.height(4.dp))
@@ -444,7 +469,7 @@ private fun HealthTile(s: FinanceSummary, modifier: Modifier, onOpen: () -> Unit
         s.healthScore >= 45 -> Bento.Amber
         else -> Bento.Coral
     }
-    val tile by androidx.compose.animation.animateColorAsState(fill, label = "health")
+    val tile by animateColorAsState(fill, label = "health")
     BentoTile(modifier, color = tile, contentColor = Bento.Ink, onClick = onOpen, onClickLabel = "Open plan", padding = 14.dp) {
         Text("Health score", style = MaterialTheme.typography.labelLarge)
         Spacer(Modifier.height(4.dp))
@@ -486,7 +511,7 @@ private fun DebtFreeTile(s: FinanceSummary, modifier: Modifier, onOpenPlan: () -
     val repaid = if (principal > 0) s.activeLoans.sumOf { it.principalRepaid } / principal else 0.0
     // The total balance month by month until the last EMI, thinned to a few dozen points.
     val curve = remember(s) {
-        val b = com.loanly.app.domain.PayoffPlanner.baseline(s.activeLoans, s.today).balances
+        val b = PayoffPlanner.baseline(s.activeLoans, s.today).balances
         val step = (b.size / 36).coerceAtLeast(1)
         b.filterIndexed { i, _ -> i % step == 0 || i == b.lastIndex }
     }
@@ -517,12 +542,12 @@ private fun DebtFreeTile(s: FinanceSummary, modifier: Modifier, onOpenPlan: () -
  * butter for a heads-up, lavender for an opportunity, lime when things look good.
  */
 @Composable
-private fun InsightTile(insight: com.loanly.app.domain.Insight, modifier: Modifier, onOpen: () -> Unit) {
+private fun InsightTile(insight: Insight, modifier: Modifier, onOpen: () -> Unit) {
     val (tone, label) = when (insight.severity) {
-        com.loanly.app.domain.Severity.CRITICAL -> com.loanly.app.domain.Tone.ALERT to "Needs attention"
-        com.loanly.app.domain.Severity.WARNING -> com.loanly.app.domain.Tone.HEADS_UP to "Heads up"
-        com.loanly.app.domain.Severity.OPPORTUNITY -> com.loanly.app.domain.Tone.TIP to "Opportunity"
-        com.loanly.app.domain.Severity.GOOD -> com.loanly.app.domain.Tone.WIN to "Looking good"
+        Severity.CRITICAL -> Tone.ALERT to "Needs attention"
+        Severity.WARNING -> Tone.HEADS_UP to "Heads up"
+        Severity.OPPORTUNITY -> Tone.TIP to "Opportunity"
+        Severity.GOOD -> Tone.WIN to "Looking good"
     }
     BentoTile(modifier.fillMaxWidth(), color = tone.fill, contentColor = Bento.Ink, onClick = onOpen, onClickLabel = "Open plan", padding = 0.dp) {
         Box(Modifier.fillMaxWidth()) {
@@ -580,7 +605,7 @@ private fun UpNextTile(dues: List<DueItem>, modifier: Modifier, onTickDue: (DueI
 
 @Composable
 private fun DueRow(d: DueItem, ticked: Boolean, onTick: (() -> Unit)?, onClick: () -> Unit) {
-    val rowColor by androidx.compose.animation.animateColorAsState(
+    val rowColor by animateColorAsState(
         if (ticked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background, label = "row",
     )
     Row(
@@ -661,7 +686,7 @@ private fun AnalyticsConsentTile(onAnswer: (Boolean) -> Unit) {
  * really spent this month, by kind. Under it, a line of the last 30 days of spending.
  */
 @Composable
-private fun MoneyFlowCard(s: FinanceSummary, spend: com.loanly.app.domain.SpendReport?, onOpenCashFlow: () -> Unit, onOpenSpending: () -> Unit) {
+private fun MoneyFlowCard(s: FinanceSummary, spend: SpendReport?, onOpenCashFlow: () -> Unit, onOpenSpending: () -> Unit) {
     val hasActual = spend?.hasData == true && spend.thisMonth > 0
     var actual by rememberSaveable { mutableStateOf(false) }
     val showActual = actual && hasActual
@@ -752,7 +777,7 @@ private fun riverLine(s: FinanceSummary): String {
 
 /** What bank messages say was really spent: the last 30 days as a line, leading to the history screen. */
 @Composable
-private fun SpendStrip(spend: com.loanly.app.domain.SpendReport?, onOpen: () -> Unit) {
+private fun SpendStrip(spend: SpendReport?, onOpen: () -> Unit) {
     val has = spend?.hasData == true
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Bento.Ink).clickable(onClickLabel = "Open spending history", onClick = onOpen).padding(14.dp),
@@ -868,10 +893,11 @@ private fun WelcomeHero(modifier: Modifier = Modifier) {
     val glass = LocalGlass.current
     val t = rememberInfiniteTransition(label = "hero")
     val drift by t.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(14000, easing = LinearEasing)), label = "drift")
-    val sweep by t.animateFloat(-0.4f, 1.4f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "sweep")
+    // Read only while drawing, so the light moves without recomposing the tile.
+    val sweep = t.animateFloat(-0.4f, 1.4f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "sweep")
     Box(
         modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(glass.heroColor).drawBehind {
-            val c = Offset(size.width * (0.82f + 0.06f * kotlin.math.cos(drift)), size.height * (0.12f + 0.08f * kotlin.math.sin(drift)))
+            val c = Offset(size.width * (0.82f + 0.06f * cos(drift)), size.height * (0.12f + 0.08f * sin(drift)))
             drawCircle(Brush.radialGradient(listOf(Bento.Lime.copy(alpha = 0.30f), Color.Transparent), c, size.width * 0.75f), size.width * 0.75f, c)
             val l = Offset(size.width * 0.05f, size.height * 1.05f)
             drawCircle(Brush.radialGradient(listOf(Bento.Lavender.copy(alpha = 0.16f), Color.Transparent), l, size.width * 0.6f), size.width * 0.6f, l)
@@ -905,9 +931,9 @@ private fun WelcomeHero(modifier: Modifier = Modifier) {
             )
             Spacer(Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LockedStat("Debt-free", "Mar 20••", Modifier.weight(1f), sweep)
-                LockedStat("Free cash", "₹••,•••", Modifier.weight(1f), sweep - 0.25f)
-                LockedStat("Next due", "•• Dec", Modifier.weight(1f), sweep - 0.5f)
+                LockedStat("Debt-free", "Mar 20••", Modifier.weight(1f)) { sweep.value }
+                LockedStat("Free cash", "${Fmt.symbol}••,•••", Modifier.weight(1f)) { sweep.value - 0.25f }
+                LockedStat("Next due", "•• Dec", Modifier.weight(1f)) { sweep.value - 0.5f }
             }
         }
     }
@@ -915,13 +941,13 @@ private fun WelcomeHero(modifier: Modifier = Modifier) {
 
 /** A stat the user unlocks by finishing setup: blurred, with light passing over it. */
 @Composable
-private fun LockedStat(label: String, value: String, modifier: Modifier, sweep: Float) {
+private fun LockedStat(label: String, value: String, modifier: Modifier, sweep: () -> Float) {
     Column(
         modifier.clip(RoundedCornerShape(16.dp))
             .background(Color.White.copy(alpha = 0.07f))
             .drawWithContent {
                 drawContent()
-                val x = size.width * sweep
+                val x = size.width * sweep()
                 drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.10f), Color.Transparent), Offset(x - size.width * 0.4f, 0f), Offset(x + size.width * 0.4f, size.height)))
             }
             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -945,7 +971,7 @@ private fun SetupSteps(steps: List<SetupStep>, modifier: Modifier = Modifier) {
         Column(Modifier.padding(vertical = 8.dp)) {
             Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Set up Budgee", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text("0 of ${steps.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Any order", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             val line = MaterialTheme.colorScheme.outlineVariant
             steps.forEachIndexed { i, st ->
@@ -959,7 +985,7 @@ private fun SetupSteps(steps: List<SetupStep>, modifier: Modifier = Modifier) {
                     Box(Modifier.width(36.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
                         Canvas(Modifier.fillMaxSize()) {
                             val x = size.width / 2
-                            val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
+                            val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
                             if (i > 0) drawLine(line, Offset(x, 0f), Offset(x, size.height / 2 - 18.dp.toPx()), 2.dp.toPx(), pathEffect = dash)
                             if (i < steps.lastIndex) drawLine(line, Offset(x, size.height / 2 + 18.dp.toPx()), Offset(x, size.height), 2.dp.toPx(), pathEffect = dash)
                         }

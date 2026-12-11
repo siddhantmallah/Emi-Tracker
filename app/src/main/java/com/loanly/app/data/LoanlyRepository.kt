@@ -1,6 +1,5 @@
 package com.loanly.app.data
 
-import com.loanly.app.scan.withoutCardData
 import androidx.room.withTransaction
 import com.loanly.app.domain.FinanceSummary
 import com.loanly.app.domain.LoanStatus
@@ -9,9 +8,11 @@ import com.loanly.app.domain.status
 import com.loanly.app.scan.LoanAction
 import com.loanly.app.scan.MessageMatcher
 import com.loanly.app.scan.MessageParser
+import com.loanly.app.scan.SensitiveText
 import com.loanly.app.scan.parsed
 import com.loanly.app.scan.receivedOn
 import com.loanly.app.scan.toRow
+import com.loanly.app.scan.withoutCardData
 import com.loanly.app.util.Fmt
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
@@ -31,9 +32,10 @@ data class Snapshot(
     val cards: List<CreditCard> = emptyList(),
     val cardBills: List<CardBill> = emptyList(),
     val cardPayments: List<CardPayment> = emptyList(),
+    val lent: List<LentMoney> = emptyList(),
 ) {
-    val size: Int get() = loans.size + expenses.size + incomes.size + payments.size + cards.size + cardBills.size + cardPayments.size
-    val isEmpty: Boolean get() = loans.isEmpty() && expenses.isEmpty() && incomes.isEmpty() && cards.isEmpty()
+    val size: Int get() = loans.size + expenses.size + incomes.size + payments.size + cards.size + cardBills.size + cardPayments.size + lent.size
+    val isEmpty: Boolean get() = loans.isEmpty() && expenses.isEmpty() && incomes.isEmpty() && cards.isEmpty() && lent.isEmpty()
 }
 
 class LoanlyRepository(private val db: LoanlyDatabase) {
@@ -43,6 +45,7 @@ class LoanlyRepository(private val db: LoanlyDatabase) {
     private val paymentDao = db.paymentDao()
     private val messageDao = db.messageDao()
     private val cardDao = db.cardDao()
+    private val lentDao = db.lentDao()
 
     val loans: Flow<List<Loan>> = loanDao.observeAll()
     val expenses: Flow<List<Expense>> = expenseDao.observeAll()
@@ -53,6 +56,7 @@ class LoanlyRepository(private val db: LoanlyDatabase) {
     val cards: Flow<List<CreditCard>> = cardDao.observeCards()
     val cardBills: Flow<List<CardBill>> = cardDao.observeBills()
     val cardPayments: Flow<List<CardPayment>> = cardDao.observePayments()
+    val lent: Flow<List<LentMoney>> = lentDao.observe()
 
     /**
      * Saves [loan]. A new loan has its past-due EMIs ticked, since most borrowers add a loan they
@@ -140,7 +144,7 @@ class LoanlyRepository(private val db: LoanlyDatabase) {
 
     suspend fun snapshot(): Snapshot = Snapshot(
         loanDao.getAll(), expenseDao.getAll(), incomeDao.getAll(), paymentDao.getAll(),
-        cardDao.getCards(), cardDao.getBills(), cardDao.getPayments(),
+        cardDao.getCards(), cardDao.getBills(), cardDao.getPayments(), lentDao.getAll(),
     )
 
     // --- Credit cards ------------------------------------------------------------------------
@@ -158,6 +162,11 @@ class LoanlyRepository(private val db: LoanlyDatabase) {
     suspend fun addCardPayment(payment: CardPayment): Long = cardDao.insertPayment(payment)
     suspend fun deleteCardPayment(id: Long) = cardDao.deletePayment(id)
 
+    // --- Money lent --------------------------------------------------------------------------
+
+    suspend fun saveLent(lent: LentMoney): Long = lentDao.upsert(lent.copy(person = lent.person.trim().take(80), note = SensitiveText.scrub(lent.note).take(500)))
+    suspend fun deleteLent(id: Long) = lentDao.delete(id)
+
     /**
      * Replaces everything with [snapshot] (a cloud restore). Detected messages refer to the old
      * loans, so they are dropped and the inbox is read again afterwards.
@@ -171,6 +180,7 @@ class LoanlyRepository(private val db: LoanlyDatabase) {
         snapshot.cards.forEach { cardDao.upsert(it.withoutCardData()) }
         snapshot.cardBills.forEach { cardDao.upsertBill(it) }
         snapshot.cardPayments.forEach { cardDao.insertPayment(it) }
+        snapshot.lent.forEach { lentDao.upsert(it) }
     }
 
     suspend fun addSampleData() {
@@ -192,6 +202,7 @@ class LoanlyRepository(private val db: LoanlyDatabase) {
             cardDao.deleteAllPayments()
             cardDao.deleteAllBills()
             cardDao.deleteAllCards()
+            lentDao.deleteAll()
         }
     }
 
@@ -211,7 +222,7 @@ class LoanlyRepository(private val db: LoanlyDatabase) {
     ): Int {
         val zone = ZoneId.systemDefault()
         // Full card numbers are masked before anything reads, hashes or stores the text.
-        val parsed = messages.map { it.copy(body = com.loanly.app.scan.SensitiveText.mask(it.body)) }.sortedBy { it.receivedAt }.mapNotNull { m ->
+        val parsed = messages.map { it.copy(body = SensitiveText.mask(it.body)) }.sortedBy { it.receivedAt }.mapNotNull { m ->
             val date = Instant.ofEpochMilli(m.receivedAt).atZone(zone).toLocalDate()
             MessageParser.parse(m.sender, m.body, date)?.let { Triple(m, date, it) }
         }
@@ -251,13 +262,16 @@ class LoanlyRepository(private val db: LoanlyDatabase) {
     suspend fun maskStoredMessages(zone: ZoneId = ZoneId.systemDefault()): Int = db.withTransaction {
         var changed = 0
         for (row in messageDao.allMessages()) {
-            val masked = com.loanly.app.scan.SensitiveText.mask(row.body)
-            if (masked == row.body) continue
+            val masked = row.copy(
+                body = SensitiveText.mask(row.body),
+                merchant = row.merchant?.let(SensitiveText::mask),
+                note = SensitiveText.mask(row.note),
+            )
+            if (masked == row) continue
             val day = Instant.ofEpochMilli(row.receivedAt).atZone(zone).toLocalDate()
-            val print = fingerprint(IncomingMessage(row.source, row.sender, masked, row.receivedAt), day)
-            val updated = row.copy(body = masked, fingerprint = print)
+            val print = fingerprint(IncomingMessage(row.source, row.sender, masked.body, row.receivedAt), day)
             // Another row already has that key: keep the text masked and the old key.
-            if (runCatching { messageDao.update(updated) }.isFailure) messageDao.update(row.copy(body = masked))
+            if (runCatching { messageDao.update(masked.copy(fingerprint = print)) }.isFailure) messageDao.update(masked)
             changed++
         }
         changed

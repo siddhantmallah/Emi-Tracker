@@ -3,6 +3,7 @@ package com.loanly.app.domain
 import com.loanly.app.data.DetectedMessage
 import com.loanly.app.data.MessageKind
 import com.loanly.app.data.ReviewState
+import com.loanly.app.scan.MessageParser
 import com.loanly.app.scan.receivedOn
 import com.loanly.app.util.Fmt
 import java.time.DayOfWeek
@@ -156,7 +157,8 @@ object NotifyRules {
     }
 
     private fun salary(m: DetectedMessage, s: FinanceSummary): Alert? {
-        val amount = m.amount ?: return null
+        // What came in, not the balance after it (older rows stored the balance as the amount).
+        val amount = MessageParser.creditedAmount(m.body) ?: return null
         val income = s.monthlyIncome
         val looksLikePay = salaryWords.containsMatchIn(m.body) ||
             (income > 0 && amount in income * 0.85..income * 1.15)

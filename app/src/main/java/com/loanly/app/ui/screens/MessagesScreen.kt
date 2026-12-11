@@ -65,6 +65,7 @@ val MessageKind.icon: ImageVector
         MessageKind.LOAN_OFFER -> Lucide.Tag
         MessageKind.SPEND -> Lucide.ShoppingCart
         MessageKind.BALANCE -> Lucide.Wallet
+        MessageKind.MANDATE -> Lucide.Repeat
     }
 
 private val MessageKind.tint: Color

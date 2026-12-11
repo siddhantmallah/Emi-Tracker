@@ -70,6 +70,11 @@ object Pastel {
     val Mint = Color(0xFFBEF0D3)
     val Rose = Color(0xFFFFC8E1)
     val Sand = Color(0xFFE3E1D8)
+
+    private val cycle = listOf(Lime, Lavender, Peach, Sky, Butter, Mint, Rose)
+
+    /** The same soft fill every time for the same name. */
+    fun forKey(key: String): Color = cycle[(key.hashCode() and 0x7fffffff) % cycle.size]
 }
 
 private val LightColors = lightColorScheme(

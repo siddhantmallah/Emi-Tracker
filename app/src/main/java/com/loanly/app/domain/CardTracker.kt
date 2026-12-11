@@ -12,19 +12,15 @@ import com.loanly.app.scan.CardSms
 import com.loanly.app.scan.Lenders
 import com.loanly.app.scan.Merchants
 import com.loanly.app.scan.receivedOn
+import com.loanly.app.util.Fmt
+import com.loanly.app.util.MonthDays
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import kotlin.math.abs
 import kotlin.math.max
 
-enum class BillState(val label: String) {
-    NO_BILL("No bill yet"),
-    UNPAID("Unpaid"),
-    PART_PAID("Part paid"),
-    MIN_PAID("Minimum paid"),
-    PAID("Paid"),
-    OVERDUE("Overdue"),
-}
+enum class BillState { NO_BILL, UNPAID, PART_PAID, MIN_PAID, PAID, OVERDUE }
 
 /** A statement: from the issuer's SMS, or entered by the user ([billId] set). */
 data class CardStatement(
@@ -37,8 +33,10 @@ data class CardStatement(
     val fromSms: Boolean get() = billId == null
 }
 
-data class CardPaid(val on: LocalDate, val amount: Double, val paymentId: Long? = null) {
+/** A payment: entered by the user ([paymentId] set) or read from a message ([messageId] set). */
+data class CardPaid(val on: LocalDate, val amount: Double, val paymentId: Long? = null, val messageId: Long? = null) {
     val fromSms: Boolean get() = paymentId == null
+    val key: String get() = paymentId?.let { "p$it" } ?: "m$messageId"
 }
 
 data class CardSpend(val on: LocalDate, val amount: Double, val payee: String?, val messageId: Long)
@@ -81,12 +79,11 @@ data class FoundCard(
     val limit: Double?,
     val dueDay: Int?,
     val statementDay: Int?,
-    val design: String,
     val messages: Int,
 ) {
     fun toCard() = CreditCard(
         issuer = issuer, name = name.orEmpty(), last4 = last4.orEmpty(), network = network ?: CardNetwork.OTHER,
-        creditLimit = limit, statementDay = statementDay, dueDay = dueDay, design = "",
+        creditLimit = limit, statementDay = statementDay, dueDay = dueDay,
     )
 }
 
@@ -107,6 +104,19 @@ data class CardsOverview(
  * entered. Nothing from messages is written to the database, so a better reader fixes old cards too.
  */
 object CardTracker {
+    /** Days from a statement to its due date, when the bank's message gives only the due date. */
+    const val STATEMENT_TO_DUE_DAYS = 20L
+    /** How far apart two due dates can be and still be the same month's bill. */
+    private const val SAME_BILL_DAYS = 10L
+    /** A payment typed in this close to one the bank reported is the same payment. */
+    private const val SAME_PAYMENT_DAYS = 3L
+    /** Bills are tracked once their statement is out: due within this many days. */
+    private const val BILL_HORIZON_DAYS = 60L
+    /** Payments made a little before the statement still count towards it. */
+    private const val EARLY_PAYMENT_DAYS = 2L
+    /** Paid within this much of the total counts as paid in full (rounding). */
+    private const val PAID_TOLERANCE = 1.0
+
     /** A message and the card facts read from its text. */
     private class Read(val m: DetectedMessage, val on: LocalDate, val issuer: String?, val facts: CardFacts)
 
@@ -119,10 +129,16 @@ object CardTracker {
     private fun facts(m: DetectedMessage, on: LocalDate): CardFacts =
         factCache.getOrPut("${m.fingerprint}|${m.body.hashCode()}|$on") { CardSms.read(m.body, on) }
 
-    /** Lenders spell banks one way ("HDFC"); cards are entered another ("HDFC Bank"). */
+    /**
+     * Lenders spell banks one way ("HDFC"); cards are entered another ("HDFC Bank"). An issuer
+     * Budgee doesn't know keeps its sender code without the routing prefix and suffix
+     * ("AD-ONECRD-S" → "onecrd"), so every message from it lands in one place.
+     */
     fun issuerKey(name: String?): String? = name?.takeIf { it.isNotBlank() }
-        ?.let { Lenders.fromSender(it) ?: Lenders.fromText(it) ?: it }
+        ?.let { Lenders.fromSender(it) ?: Lenders.fromText(it) ?: it.trim().replace(SENDER_ROUTING, "") }
         ?.lowercase()?.trim()
+
+    private val SENDER_ROUTING = Regex("""^[A-Za-z0-9]{2}-|-[A-Za-z]$""")
 
     private val CARD_KINDS = setOf(MessageKind.CARD_BILL, MessageKind.CARD_PAYMENT, MessageKind.SPEND)
 
@@ -144,29 +160,30 @@ object CardTracker {
             .filter { it.m.kind != MessageKind.SPEND || it.facts.last4 != null && it.facts.credit }
             .toList()
 
+        val banks = cards.associate { it.id to issuerKey(it.issuer) }
+        val perBank = banks.values.groupingBy { it }.eachCount()
         val statuses = cards.map { card ->
-            val mine = reads.filter { belongs(it, card, cards) }
+            val mine = reads.filter { belongs(it, card, banks[card.id], perBank[banks[card.id]] ?: 0) }
             status(card, bills.filter { it.cardId == card.id }, payments.filter { it.cardId == card.id }, mine, today)
         }
         val claimed = cards.map { issuerKey(it.issuer) to it.last4 }.toSet()
+        // A bank's only tracked card, entered without its last 4 digits, takes all that bank's bills.
+        val claimedBanks = cards.groupBy { issuerKey(it.issuer) }.filter { (_, l) -> l.size == 1 && l[0].last4.isBlank() }.keys
         val found = reads
-            .filter { it.issuer != null && it.facts.credit && it.facts.last4 != null && (it.issuer to it.facts.last4) !in claimed }
-            // Without a tail of its own, a card bill for a tracked issuer is already covered.
+            .filter { it.issuer != null && it.facts.credit && it.facts.last4 != null && (it.issuer to it.facts.last4) !in claimed && it.issuer !in claimedBanks }
             .groupBy { it.issuer!! to it.facts.last4!! }
-            .map { (key, list) -> foundCard(key.first, key.second, list, messages) }
-            .filter { it.messages >= 1 }
+            .map { (key, list) -> foundCard(key.first, key.second, list) }
             .sortedByDescending { it.messages }
         return CardsOverview(statuses, found)
     }
 
-    private fun belongs(r: Read, card: CreditCard, all: List<CreditCard>): Boolean {
-        val issuer = issuerKey(card.issuer)
+    private fun belongs(r: Read, card: CreditCard, issuer: String?, cardsFromBank: Int): Boolean {
         val tail = r.facts.last4
         if (tail != null && card.last4.isNotBlank()) return tail == card.last4 && (r.issuer == null || r.issuer == issuer)
         if (r.issuer == null || r.issuer != issuer) return false
         // No tail on one side: only safe when this is the user's single card from that bank.
         if (r.m.kind == MessageKind.SPEND) return false
-        return all.count { issuerKey(it.issuer) == issuer } == 1
+        return cardsFromBank == 1
     }
 
     private fun status(
@@ -185,41 +202,45 @@ object CardTracker {
             }
         val manual = bills.map { CardStatement(it.dueDate, it.totalDue, it.minDue, it.statementDate, it.id) }
         // A bill the user typed in replaces the SMS one for the same month.
-        val statements = (manual + smsBills.filter { s -> manual.none { ChronoUnit.DAYS.between(it.dueDate, s.dueDate).let { d -> d in -10..10 } } })
+        val statements = (manual + smsBills.filter { s -> manual.none { sameBill(it.dueDate, s.dueDate) } })
             .sortedByDescending { it.dueDate }
 
-        val paid = (entered.map { CardPaid(it.paidOn, it.amount, it.id) } +
-            reads.filter { it.m.kind == MessageKind.CARD_PAYMENT && it.m.amount != null }.map { CardPaid(it.on, it.m.amount!!) })
-            .sortedByDescending { it.on }
+        val typed = entered.map { CardPaid(it.paidOn, it.amount, paymentId = it.id) }
+        val reported = reads.filter { it.m.kind == MessageKind.CARD_PAYMENT && it.m.amount != null }
+            .map { CardPaid(it.on, it.m.amount!!, messageId = it.m.id) }
+            // The same payment by SMS and by email, or one the user also marked as paid, counts once.
+            .distinctBy { it.on to it.amount }
+            .filter { r -> typed.none { t -> abs(t.amount - r.amount) < PAID_TOLERANCE && abs(ChronoUnit.DAYS.between(t.on, r.on)) <= SAME_PAYMENT_DAYS } }
+        val paid = (typed + reported).sortedByDescending { it.on }
 
         val spends = reads.filter { it.m.kind == MessageKind.SPEND && it.m.amount != null }
             .map { CardSpend(it.on, it.m.amount!!, it.m.merchant ?: Merchants.extract(it.m.body), it.m.id) }
             .sortedByDescending { it.on }
 
         // The bill that matters: the latest one whose statement has come out.
-        val bill = statements.firstOrNull { !it.dueDate.isAfter(today.plusDays(60)) }
-        val previous = bill?.let { b -> statements.firstOrNull { it.dueDate.isBefore(b.dueDate.minusDays(10)) } }
-        val billStart = bill?.let { it.statementDate ?: it.dueDate.minusDays(20) }
+        val bill = statements.firstOrNull { !it.dueDate.isAfter(today.plusDays(BILL_HORIZON_DAYS)) }
+        val previous = bill?.let { b -> statements.firstOrNull { it.dueDate.isBefore(b.dueDate.minusDays(SAME_BILL_DAYS)) } }
+        val billStart = bill?.let(::statementOf)
         val paidTowards = if (bill == null) 0.0 else paid.filter { p ->
-            !p.on.isBefore(billStart!!.minusDays(2)) && (previous == null || p.on.isAfter(previous.dueDate) || !p.on.isBefore(billStart))
+            !p.on.isBefore(billStart!!.minusDays(EARLY_PAYMENT_DAYS)) && (previous == null || p.on.isAfter(previous.dueDate) || !p.on.isBefore(billStart))
         }.sumOf { it.amount }
         val days = bill?.let { ChronoUnit.DAYS.between(today, it.dueDate) }
         val state = when {
             bill == null -> BillState.NO_BILL
-            paidTowards >= bill.totalDue - 1 -> BillState.PAID
+            paidTowards >= bill.totalDue - PAID_TOLERANCE -> BillState.PAID
             days!! < 0 && (bill.minDue == null || paidTowards < bill.minDue) -> BillState.OVERDUE
             bill.minDue != null && paidTowards >= bill.minDue -> BillState.MIN_PAID
             paidTowards > 0 -> BillState.PART_PAID
-            days < 0 -> BillState.OVERDUE
             else -> BillState.UNPAID
         }
 
         val statementDay = card.statementDay ?: bill?.statementDate?.dayOfMonth
-        val cycleStart = bill?.statementDate?.plusDays(1)
-            ?: statementDay?.let { lastOn(it, today).plusDays(1) }
-            ?: bill?.dueDate?.minusDays(19)
+        // The cycle starts after the latest statement: the bill's, or the statement day's last
+        // date when the bill is older than that.
+        val cycleStart = listOfNotNull(bill?.statementDate, statementDay?.let { MonthDays.onOrBefore(it, today) }).maxOrNull()?.plusDays(1)
+            ?: bill?.let { statementOf(it).plusDays(1) }
             ?: today.withDayOfMonth(1)
-        val nextStatement = statementDay?.let { lastOn(it, today).plusMonths(1).let { d -> d.withDayOfMonth(minOf(statementDay, d.lengthOfMonth())) } }
+        val nextStatement = statementDay?.let { MonthDays.after(it, today) }
         val unbilled = spends.filter { it.on >= cycleStart }.sumOf { it.amount }
         val lastCycleSpend = bill?.statementDate?.let { end ->
             spends.filter { it.on <= end && it.on > end.minusMonths(1) }.sumOf { it.amount }.takeIf { it > 0 }
@@ -237,15 +258,12 @@ object CardTracker {
         )
     }
 
-    /** The most recent [day] of a month on or before [today]. */
-    private fun lastOn(day: Int, today: LocalDate): LocalDate {
-        val thisMonth = today.withDayOfMonth(minOf(day, today.lengthOfMonth()))
-        if (!thisMonth.isAfter(today)) return thisMonth
-        val prev = today.minusMonths(1)
-        return prev.withDayOfMonth(minOf(day, prev.lengthOfMonth()))
-    }
+    /** When a bill's statement came out: as the bank said, or estimated from its due date. */
+    fun statementOf(bill: CardStatement): LocalDate = bill.statementDate ?: bill.dueDate.minusDays(STATEMENT_TO_DUE_DAYS)
 
-    private fun foundCard(issuer: String, last4: String, list: List<Read>, all: List<DetectedMessage>): FoundCard {
+    private fun sameBill(a: LocalDate, b: LocalDate) = abs(ChronoUnit.DAYS.between(a, b)) <= SAME_BILL_DAYS
+
+    private fun foundCard(issuer: String, last4: String, list: List<Read>): FoundCard {
         val latest = list.sortedByDescending { it.m.receivedAt }
         val name = latest.firstNotNullOfOrNull { it.facts.cardName }
         val model = name?.let { n -> CardCatalog.models.firstOrNull { it.name == n && issuerKey(it.issuer) == issuer } }
@@ -259,14 +277,13 @@ object CardTracker {
             limit = latest.firstNotNullOfOrNull { it.facts.creditLimit },
             dueDay = bill?.m?.dueDate?.dayOfMonth,
             statementDay = bill?.facts?.statementDate?.dayOfMonth,
-            design = model?.design.orEmpty(),
             messages = list.size,
         )
     }
 
     // --- Urgency ------------------------------------------------------------------------------
 
-    /** 0 = relaxed, 1 = due now: drives the colour of due chips and card glows. */
+    /** 0 = relaxed, 1 = due now, 1.2 = overdue: drives the colour of due chips and card glows. */
     fun urgency(s: CardStatus): Float = when (s.state) {
         BillState.PAID, BillState.NO_BILL -> 0f
         BillState.OVERDUE -> 1.2f
@@ -282,14 +299,15 @@ object CardTracker {
     }
 
     fun dueLabel(s: CardStatus): String = when (s.state) {
-        BillState.NO_BILL -> s.nextStatement?.let { "Statement ${com.loanly.app.util.Fmt.date(it)}" } ?: "No bill yet"
+        BillState.NO_BILL -> s.nextStatement?.let { "Statement ${Fmt.date(it)}" } ?: "No bill yet"
         BillState.PAID -> "Paid"
-        BillState.OVERDUE -> s.daysToDue?.let { if (it == 0L) "Due today" else "Overdue ${-it}d" } ?: "Overdue"
+        BillState.OVERDUE -> s.daysToDue?.let { "Overdue ${-it}d" } ?: "Overdue"
         else -> when (val d = s.daysToDue ?: 0) {
+            in Long.MIN_VALUE..-1L -> "Minimum paid"
             0L -> "Due today"
             1L -> "Due tomorrow"
             in 2..10 -> "Due in $d days"
-            else -> "Due ${com.loanly.app.util.Fmt.date(s.bill!!.dueDate)}"
+            else -> "Due ${Fmt.date(s.bill!!.dueDate)}"
         }
     }
 
@@ -297,7 +315,7 @@ object CardTracker {
     fun dues(o: CardsOverview, today: LocalDate): List<DueItem> = o.cards.filter { it.isDue && it.bill != null && it.state != BillState.MIN_PAID }.map { s ->
         DueItem(
             title = cardTitle(s.card),
-            subtitle = "Card bill" + (s.bill!!.minDue?.let { " · min ${com.loanly.app.util.Fmt.money(it)}" } ?: ""),
+            subtitle = "Card bill" + (s.bill!!.minDue?.let { " · min ${Fmt.money(it)}" } ?: ""),
             amount = s.leftToPay,
             date = s.bill.dueDate,
             daysAway = ChronoUnit.DAYS.between(today, s.bill.dueDate),
@@ -311,7 +329,7 @@ object CardTracker {
         val bank = Lenders.displayName(c.issuer)
         return when {
             c.name.isNotBlank() -> "$bank ${c.name}"
-            c.last4.isNotBlank() -> "$bank ··${c.last4}"
+            c.last4.isNotBlank() -> "$bank •••• ${c.last4}"
             else -> "$bank card"
         }
     }

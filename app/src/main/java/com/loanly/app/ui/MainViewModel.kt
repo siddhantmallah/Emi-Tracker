@@ -7,19 +7,22 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.loanly.app.AppContainer
 import com.loanly.app.LoanlyApp
-import com.loanly.app.data.DetectedMessage
-import com.loanly.app.data.Expense
-import com.loanly.app.data.Income
-import com.loanly.app.data.Loan
-import com.loanly.app.data.LoanPayment
-import com.loanly.app.domain.FinanceSummary
-import com.loanly.app.domain.CardTracker
-import com.loanly.app.domain.CardsOverview
 import com.loanly.app.data.CardBill
 import com.loanly.app.data.CardPayment
 import com.loanly.app.data.CreditCard
+import com.loanly.app.data.DetectedMessage
+import com.loanly.app.data.Expense
+import com.loanly.app.data.Income
+import com.loanly.app.data.LentMoney
+import com.loanly.app.data.Loan
+import com.loanly.app.data.LoanPayment
+import com.loanly.app.domain.CardTracker
+import com.loanly.app.domain.CardsOverview
+import com.loanly.app.domain.FinanceSummary
+import com.loanly.app.domain.GoldQuote
 import com.loanly.app.metrics.Metrics
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -52,15 +55,23 @@ class MainViewModel(private val c: AppContainer) : ViewModel() {
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun saveCard(card: CreditCard, then: (Long) -> Unit = {}) = viewModelScope.launch {
-        val id = repo.saveCard(card)
-        then(if (card.id != 0L) card.id else id)
-    }
+    fun saveCard(card: CreditCard) = write { repo.saveCard(card) }
     fun deleteCard(id: Long) = write { repo.deleteCard(id) }
     fun saveCardBill(bill: CardBill) = write { repo.saveCardBill(bill) }
     fun deleteCardBill(id: Long) = write { repo.deleteCardBill(id) }
     fun addCardPayment(payment: CardPayment) = write { repo.addCardPayment(payment) }
     fun deleteCardPayment(id: Long) = write { repo.deleteCardPayment(id) }
+
+    val lent: StateFlow<List<LentMoney>?> = repo.lent.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    fun saveLent(lent: LentMoney) = write { repo.saveLent(lent) }
+    fun deleteLent(id: Long) = write { repo.deleteLent(id) }
+
+    /** Today's gold price, fetched only when a gold loan has its weight entered. */
+    private val _gold = MutableStateFlow<GoldQuote?>(null)
+    val gold: StateFlow<GoldQuote?> = _gold
+    fun refreshGold(currency: String) {
+        viewModelScope.launch { _gold.value = c.goldPrices.quote(currency) }
+    }
 
     val offerCount: StateFlow<Int> = repo.offerCount.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val scanState = scanner.state

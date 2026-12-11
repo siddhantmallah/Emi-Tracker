@@ -2,44 +2,105 @@ rules_version = '2';
 
 // Budgee: each signed-in user can read and write only their own documents under users/{uid}.
 //
-// Card data (PCI DSS, RBI card-on-file rules): the server refuses any card document that holds
-// more than the issuer, card name, network, last 4 digits and the user's own limit and dates.
-// No document anywhere may carry a full card number, expiry or CVV field.
+// Card data (PCI DSS, RBI card-on-file rules): no document may hold a full card number. Every
+// collection the app syncs has a fixed list of fields with types, every text field refuses a run
+// of 13 or more digits (the app masks those before upload), and card documents keep only the
+// issuer, card name, network, last 4 digits and the user's own limit and dates. Nothing is
+// allowed below a document: the app writes no subcollections.
 service cloud.firestore {
   match /databases/{database}/documents {
     function owner(uid) {
       return request.auth != null && request.auth.uid == uid;
     }
 
-    function noCardFields(d) {
-      return !d.keys().hasAny(['pan', 'cardNumber', 'number', 'cvv', 'cvc', 'expiry', 'expiryMonth', 'expiryYear', 'track']);
+    // 13 or more digits, in groups split by up to two spaces, dots, dashes or underscores.
+    function safeText(v, max) {
+      return v is string && v.size() <= max && !v.matches('.*[0-9]([\\s._-]{0,2}[0-9]){12,}.*');
     }
 
-    // No run of 13 to 19 digits (a card number), even with spaces or dashes between groups.
-    function noLongNumber(s) {
-      return !s.matches('.*[0-9]([ -]?[0-9]){12,18}.*');
+    function text(d, k, max) {
+      return d.get(k, null) == null || safeText(d.get(k, null), max);
+    }
+
+    function num(d, k) {
+      return d.get(k, null) == null || d.get(k, null) is number;
+    }
+
+    function flag(d, k) {
+      return d.get(k, null) == null || d.get(k, null) is bool;
+    }
+
+    function validLoan(d) {
+      return d.keys().hasOnly(['name', 'lender', 'type', 'principal', 'annualRate', 'emi', 'tenureMonths', 'startDate', 'dueDay', 'notes', 'accountTail', 'goldGrams', 'goldKarat'])
+        && text(d, 'name', 120) && text(d, 'lender', 120) && text(d, 'type', 40) && text(d, 'notes', 2000)
+        && text(d, 'accountTail', 8) && num(d, 'goldGrams') && num(d, 'goldKarat')
+        && num(d, 'principal') && num(d, 'annualRate') && num(d, 'emi') && num(d, 'tenureMonths') && num(d, 'startDate') && num(d, 'dueDay');
+    }
+
+    function validExpense(d) {
+      return d.keys().hasOnly(['name', 'category', 'kind', 'amount', 'frequency', 'dueDay', 'startDate', 'tenureMonths', 'autoDebit', 'notes'])
+        && text(d, 'name', 120) && text(d, 'category', 40) && text(d, 'kind', 40) && text(d, 'frequency', 40) && text(d, 'notes', 2000)
+        && num(d, 'amount') && num(d, 'dueDay') && num(d, 'startDate') && num(d, 'tenureMonths') && flag(d, 'autoDebit');
+    }
+
+    function validIncome(d) {
+      return d.keys().hasOnly(['source', 'type', 'amount', 'creditDay', 'notes'])
+        && text(d, 'source', 120) && text(d, 'type', 40) && text(d, 'notes', 2000)
+        && num(d, 'amount') && num(d, 'creditDay');
+    }
+
+    function validPayment(d) {
+      return d.keys().hasOnly(['loanId', 'kind', 'instalment', 'paidOn', 'amount', 'source', 'note'])
+        && text(d, 'kind', 40) && text(d, 'source', 40) && text(d, 'note', 500)
+        && num(d, 'loanId') && num(d, 'instalment') && num(d, 'paidOn') && num(d, 'amount');
     }
 
     function validCard(d) {
-      return d.keys().hasOnly(['issuer', 'name', 'last4', 'network', 'creditLimit', 'statementDay', 'dueDay', 'design', 'notes'])
-        && d.last4 is string && d.last4.matches('[0-9]{0,4}')
-        && d.issuer is string && d.issuer.size() <= 60 && noLongNumber(d.issuer)
-        && d.name is string && d.name.size() <= 60 && noLongNumber(d.name)
-        && d.notes is string && d.notes.size() <= 500 && noLongNumber(d.notes);
+      return d.keys().hasOnly(['issuer', 'name', 'last4', 'network', 'creditLimit', 'statementDay', 'dueDay', 'design', 'notes', 'annualFee', 'feeWaiverSpend', 'feeMonth'])
+        && d.get('last4', '') is string && d.get('last4', '').matches('[0-9]{0,4}')
+        && text(d, 'issuer', 60) && text(d, 'name', 60) && text(d, 'network', 20) && text(d, 'design', 40) && text(d, 'notes', 500)
+        && num(d, 'creditLimit') && num(d, 'statementDay') && num(d, 'dueDay')
+        && num(d, 'annualFee') && num(d, 'feeWaiverSpend') && num(d, 'feeMonth');
+    }
+
+    function validCardBill(d) {
+      return d.keys().hasOnly(['cardId', 'dueDate', 'totalDue', 'minDue', 'statementDate'])
+        && num(d, 'cardId') && num(d, 'dueDate') && num(d, 'totalDue') && num(d, 'minDue') && num(d, 'statementDate');
+    }
+
+    function validCardPayment(d) {
+      return d.keys().hasOnly(['cardId', 'paidOn', 'amount', 'note'])
+        && num(d, 'cardId') && num(d, 'paidOn') && num(d, 'amount') && text(d, 'note', 500);
+    }
+
+    function validLent(d) {
+      return d.keys().hasOnly(['person', 'amount', 'lentOn', 'dueOn', 'returned', 'closedOn', 'note'])
+        && text(d, 'person', 80) && text(d, 'note', 500)
+        && num(d, 'amount') && num(d, 'lentOn') && num(d, 'dueOn') && num(d, 'returned') && num(d, 'closedOn');
+    }
+
+    function valid(collection, d) {
+      return (collection == 'loans' && validLoan(d))
+        || (collection == 'expenses' && validExpense(d))
+        || (collection == 'incomes' && validIncome(d))
+        || (collection == 'payments' && validPayment(d))
+        || (collection == 'cards' && validCard(d))
+        || (collection == 'cardBills' && validCardBill(d))
+        || (collection == 'cardPayments' && validCardPayment(d))
+        || (collection == 'lent' && validLent(d));
+    }
+
+    // The user's own document: when the backup was made and from which device.
+    match /users/{uid} {
+      allow read, delete: if owner(uid);
+      allow create, update: if owner(uid)
+        && request.resource.data.keys().hasOnly(['updatedAt', 'count', 'schema', 'device'])
+        && text(request.resource.data, 'device', 100);
     }
 
     match /users/{uid}/{collection}/{doc} {
       allow read, delete: if owner(uid);
-      allow create, update: if owner(uid) && noCardFields(request.resource.data)
-        && (collection != 'cards' || validCard(request.resource.data));
-    }
-
-    // The user's own document and anything nested deeper.
-    match /users/{uid} {
-      allow read, write: if owner(uid) && (request.resource == null || noCardFields(request.resource.data));
-    }
-    match /users/{uid}/{collection}/{doc}/{rest=**} {
-      allow read, write: if owner(uid) && (request.resource == null || noCardFields(request.resource.data));
+      allow create, update: if owner(uid) && valid(collection, request.resource.data);
     }
   }
 }

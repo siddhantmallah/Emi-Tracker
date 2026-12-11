@@ -213,3 +213,21 @@ interface CardDao {
     @Query("DELETE FROM card_payments")
     suspend fun deleteAllPayments()
 }
+
+@Dao
+interface LentDao {
+    @Query("SELECT * FROM money_lent ORDER BY lentOn DESC, id DESC")
+    fun observe(): Flow<List<LentMoney>>
+
+    @Query("SELECT * FROM money_lent")
+    suspend fun getAll(): List<LentMoney>
+
+    @Upsert
+    suspend fun upsert(lent: LentMoney): Long
+
+    @Query("DELETE FROM money_lent WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM money_lent")
+    suspend fun deleteAll()
+}

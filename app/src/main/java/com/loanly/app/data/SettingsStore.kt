@@ -7,9 +7,13 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.loanly.app.domain.GoldQuote
+import com.loanly.app.domain.TaxProfile
+import com.loanly.app.domain.TaxRegime
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.time.Instant
 import java.util.UUID
 
 enum class ThemeMode(val label: String) {
@@ -52,6 +56,12 @@ data class AppSettings(
     val mutedAlerts: Set<String> = emptySet(),
     /** Keys of notifications already sent, newest last, so each piece of news is sent once. */
     val alertsSent: Set<String> = emptySet(),
+    /** Loan closure steps the user ticked, as "loanId|STEP". */
+    val closureSteps: Set<String> = emptySet(),
+    /** For tax-aware prepayment advice (India); null until the user picks. */
+    val taxProfile: TaxProfile? = null,
+    /** The last gold price fetched, for gold loan checks. */
+    val goldQuote: GoldQuote? = null,
 )
 
 private val Context.settingsDataStore by preferencesDataStore(name = "settings")
@@ -78,6 +88,25 @@ class SettingsStore(private val context: Context) {
         val learnedGroups = stringPreferencesKey("learned_groups_v2")
         val mutedAlerts = stringPreferencesKey("muted_alerts")
         val alertsSent = stringPreferencesKey("alerts_sent")
+        val closureSteps = stringPreferencesKey("closure_steps")
+        val taxProfile = stringPreferencesKey("tax_profile")
+        val goldQuote = stringPreferencesKey("gold_quote")
+    }
+
+    /** "OLD|30". */
+    private fun decodeTax(raw: String?): TaxProfile? {
+        val (regime, slab) = raw?.split('|')?.takeIf { it.size == 2 } ?: return null
+        val r = runCatching { TaxRegime.valueOf(regime) }.getOrNull() ?: return null
+        return slab.toIntOrNull()?.takeIf { it in TaxProfile.SLABS }?.let { TaxProfile(r, it) }
+    }
+
+    /** "INR|11800.5|<price time, epoch seconds>|<fetched, epoch seconds>". */
+    private fun decodeGold(raw: String?): Pair<GoldQuote, Instant>? {
+        val parts = raw?.split('|')?.takeIf { it.size == 4 } ?: return null
+        val price = parts[1].toDoubleOrNull() ?: return null
+        val at = parts[2].toLongOrNull() ?: return null
+        val fetched = parts[3].toLongOrNull() ?: return null
+        return GoldQuote(price, parts[0], Instant.ofEpochSecond(at)) to Instant.ofEpochSecond(fetched)
     }
 
     private fun decodeBudgets(raw: String?): Map<String, Double> = raw.orEmpty().lines().mapNotNull { line ->
@@ -118,6 +147,9 @@ class SettingsStore(private val context: Context) {
             learnedGroups = decodeLearned(p[Keys.learnedGroups]),
             mutedAlerts = decodeIds(p[Keys.mutedAlerts]),
             alertsSent = decodeIds(p[Keys.alertsSent]),
+            closureSteps = decodeIds(p[Keys.closureSteps]),
+            taxProfile = decodeTax(p[Keys.taxProfile]),
+            goldQuote = decodeGold(p[Keys.goldQuote])?.first,
         )
     }
 
@@ -145,6 +177,22 @@ class SettingsStore(private val context: Context) {
         context.settingsDataStore.edit { p ->
             val m = decodeIds(p[Keys.mutedAlerts]).let { if (muted) it + type else it - type }
             p[Keys.mutedAlerts] = m.joinToString("\n")
+        }
+    }
+
+    suspend fun setTaxProfile(tax: TaxProfile) = put(Keys.taxProfile, "${tax.regime.name}|${tax.slab}")
+
+    /** The cached gold price for [currency], with when it was fetched. */
+    suspend fun goldQuote(currency: String): Pair<GoldQuote, Instant>? =
+        decodeGold(context.settingsDataStore.data.first()[Keys.goldQuote])?.takeIf { it.first.currency == currency }
+
+    suspend fun setGoldQuote(q: GoldQuote, fetched: Instant = Instant.now()) =
+        put(Keys.goldQuote, "${q.currency}|${q.perGram24k}|${q.at.epochSecond}|${fetched.epochSecond}")
+
+    suspend fun setClosureStep(key: String, done: Boolean) {
+        context.settingsDataStore.edit { p ->
+            val s = decodeIds(p[Keys.closureSteps]).let { if (done) it + key else it - key }
+            p[Keys.closureSteps] = s.joinToString("\n")
         }
     }
 

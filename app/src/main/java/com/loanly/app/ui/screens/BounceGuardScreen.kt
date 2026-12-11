@@ -1,6 +1,5 @@
 package com.loanly.app.ui.screens
 
-import com.loanly.app.ui.components.BrandOrIcon
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -39,7 +38,9 @@ import com.loanly.app.domain.BounceGuardReport
 import com.loanly.app.domain.BounceRecord
 import com.loanly.app.domain.FinanceSummary
 import com.loanly.app.domain.GuardLevel
+import com.loanly.app.domain.SalaryDelay
 import com.loanly.app.ui.components.*
+import com.loanly.app.ui.components.BrandOrIcon
 import com.loanly.app.ui.theme.Bento
 import com.loanly.app.ui.theme.HeroNumber
 import com.loanly.app.ui.theme.LocalGlass
@@ -221,6 +222,7 @@ fun BounceGuardScreen(
     onBack: () -> Unit,
     onOpenLoan: (Long) -> Unit,
     onChoose: (loanId: Long, accountKey: String?) -> Unit,
+    salary: SalaryDelay? = null,
 ) {
     LoanlyScaffold(title = "Bounce guard", onBack = onBack) { pad ->
         val r = report
@@ -228,6 +230,8 @@ fun BounceGuardScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding() + 4.dp, bottom = pad.calculateBottomPadding() + 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // A late salary comes first: it's why the debits below may not clear.
+            if (salary != null) item { SalaryDelayCard(salary, Modifier.popIn(0)) }
             if (r == null || !r.hasData) {
                 item {
                     EmptyTile(

@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.semantics.Role
@@ -60,6 +61,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -68,6 +71,7 @@ import com.loanly.app.data.CreditCard
 import com.loanly.app.scan.CardScan
 import com.loanly.app.scan.ScannedCard
 import com.loanly.app.scan.cardText
+import com.loanly.app.ui.components.CARD_ASPECT
 import com.loanly.app.ui.components.CreditCardFace
 import com.loanly.app.ui.components.Lucide
 import com.loanly.app.ui.theme.Bento
@@ -79,7 +83,6 @@ import java.util.concurrent.Executors
  * what's printed on the card (bank, card name) come back. Screenshots are blocked while open.
  */
 
-private const val CARD_RATIO = 1.586f
 
 @Composable
 fun CardScanScreen(onBack: () -> Unit, onFound: (ScannedCard) -> Unit, onTypeInstead: () -> Unit = onBack) {
@@ -96,6 +99,10 @@ fun CardScanScreen(onBack: () -> Unit, onFound: (ScannedCard) -> Unit, onTypeIns
     var asked by remember { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it; asked = true }
     LaunchedEffect(Unit) { if (!granted) ask.launch(Manifest.permission.CAMERA) }
+    // Back from system settings with the camera allowed: start it.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    }
 
     var torch by remember { mutableStateOf(false) }
     var hasTorch by remember { mutableStateOf(false) }
@@ -103,7 +110,7 @@ fun CardScanScreen(onBack: () -> Unit, onFound: (ScannedCard) -> Unit, onTypeIns
     var seenText by remember { mutableStateOf(false) }
     var failures by remember { mutableIntStateOf(0) }
 
-    // A number has to read the same twice in a row; the bank and card name can come from any frame.
+    // The last 4 digits and network have to read the same twice in a row; the bank and card name can come from any frame.
     val reader = remember { ScanReader() }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -166,7 +173,7 @@ fun CardScanScreen(onBack: () -> Unit, onFound: (ScannedCard) -> Unit, onTypeIns
     }
 }
 
-/** Collects frames until the same card number reads twice in a row. */
+/** Collects frames until the same last 4 digits and network read twice in a row. */
 private class ScanReader {
     private var last: ScannedCard? = null
     private var issuer: String? = null
@@ -181,7 +188,7 @@ private class ScanReader {
         name = l.name ?: name
         network = l.network ?: network
         val now = CardScan.read(text) ?: return null
-        val same = last?.last4 == now.last4
+        val same = last?.last4 == now.last4 && last?.network == now.network
         last = now
         if (!same) return null
         return now.copy(
@@ -207,7 +214,10 @@ private fun CameraFeed(torch: Boolean, paused: Boolean, onTorchAvailable: (Boole
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         val main = ContextCompat.getMainExecutor(context)
         val future = ProcessCameraProvider.getInstance(context)
+        var disposed = false
         future.addListener({
+            // The screen may have closed while the camera was starting.
+            if (disposed) return@addListener
             val provider = future.get()
             val preview = Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }
             val analysis = ImageAnalysis.Builder()
@@ -236,6 +246,7 @@ private fun CameraFeed(torch: Boolean, paused: Boolean, onTorchAvailable: (Boole
             }
         }, main)
         onDispose {
+            disposed = true
             runCatching { if (future.isDone) future.get().unbindAll() }
             recognizer.close()
             executor.shutdown()
@@ -254,7 +265,7 @@ private fun ScanFrame(done: Boolean, modifier: Modifier) {
     val accent = if (done) Color(0xFF3DDC84) else Bento.Lime
     Canvas(modifier) {
         val w = size.width * 0.86f
-        val h = w / CARD_RATIO
+        val h = w / CARD_ASPECT
         val left = (size.width - w) / 2
         val top = size.height * 0.40f - h / 2
         val r = 18.dp.toPx()
@@ -343,7 +354,7 @@ private fun FoundPanel(f: ScannedCard, onUse: () -> Unit, onAgain: () -> Unit) {
 }
 
 @Composable
-private fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+private fun RoundIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
     IconButton(onClick = onClick, modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.35f))) {
         Icon(icon, contentDescription = label, tint = Color.White)
     }

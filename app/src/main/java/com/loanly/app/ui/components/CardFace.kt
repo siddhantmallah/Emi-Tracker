@@ -17,19 +17,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -104,16 +105,13 @@ object CardFinishes {
     /** The card's own finish, else its known model's, else its bank's colours, else graphite. */
     fun of(card: CreditCard): CardFinish {
         byKey[card.design]?.let { return it }
-        val issuerKey = CardTracker.issuerKey(card.issuer)
+        val issuer = CardTracker.issuerKey(card.issuer)
         val model = if (card.name.isBlank()) null
-        else CardCatalog.models.firstOrNull { it.name.equals(card.name.trim(), true) && CardTracker.issuerKey(it.issuer) == issuerKey }
+        else CardCatalog.models.firstOrNull { it.name.equals(card.name.trim(), true) && CardTracker.issuerKey(it.issuer) == issuer }
             ?: CardCatalog.find("${card.issuer} ${card.name}")
         model?.design?.let(byKey::get)?.let { return it }
-        val issuer = CardTracker.issuerKey(card.issuer)
         return issuerFinish[issuer]?.let(byKey::get) ?: if (issuer == "onecard") byKey.getValue("obsidian") else byKey.getValue("graphite")
     }
-
-    fun byKey(key: String): CardFinish? = byKey[key]
 }
 
 /**
@@ -121,6 +119,9 @@ object CardFinishes {
  * mark, the bank's logo and name, the card's name, its last digits and the network's mark.
  * A [glow] colour lights the card's shadow, so a card with a bill due reads at a glance.
  */
+/** Width over height of a payment card (ISO/IEC 7810 ID-1). */
+const val CARD_ASPECT = 1.586f
+
 @Composable
 fun CreditCardFace(
     card: CreditCard,
@@ -129,15 +130,16 @@ fun CreditCardFace(
     glow: Color? = null,
     shine: Boolean = false,
 ) {
-    val finish = CardFinishes.of(card)
+    val finish = remember(card.design, card.issuer, card.name) { CardFinishes.of(card) }
     val bank = Lenders.displayName(card.issuer)
     val brand = remember(card.issuer) { Brands.find(card.issuer, bank) }
+    // Read only while drawing, so the sweep redraws the card without recomposing it.
     val sheen = if (shine) {
         val t = rememberInfiniteTransition(label = "sheen")
-        t.animateFloat(-0.6f, 1.6f, infiniteRepeatable(tween(3200, delayMillis = 2600, easing = LinearEasing), RepeatMode.Restart), label = "sheen").value
+        t.animateFloat(-0.6f, 1.6f, infiniteRepeatable(tween(3200, delayMillis = 2600, easing = LinearEasing), RepeatMode.Restart), label = "sheen")
     } else null
 
-    BoxWithConstraints(modifier.fillMaxWidth().aspectRatio(1.586f)) {
+    BoxWithConstraints(modifier.fillMaxWidth().aspectRatio(CARD_ASPECT)) {
         val w = maxWidth
         val corner = w * 0.055f
         val shape = RoundedCornerShape(corner)
@@ -148,39 +150,40 @@ fun CreditCardFace(
                 .shadow(if (glow != null) 18.dp else 10.dp, shape, ambientColor = glow ?: Color.Black, spotColor = glow ?: Color.Black)
                 .clip(shape)
                 .background(Brush.linearGradient(finish.colors, start = Offset.Zero, end = Offset.Infinite))
-                .drawWithContent {
-                    // Engraved guilloche lines and a soft light from the top right.
-                    val lines = finish.lines
-                    for (i in 0 until 14) {
-                        val p = Path()
-                        val y0 = size.height * (0.15f + i * 0.06f)
-                        p.moveTo(0f, y0)
-                        var x = 0f
-                        while (x <= size.width) {
-                            val y = y0 + sin((x / size.width) * 2 * PI.toFloat() * 1.3f + i * 0.45f) * size.height * 0.08f
-                            p.lineTo(x, y)
-                            x += size.width / 60f
+                .drawWithCache {
+                    // Engraved guilloche lines and a soft light from the top right, built once per size.
+                    val guilloche = List(14) { i ->
+                        Path().apply {
+                            val y0 = size.height * (0.15f + i * 0.06f)
+                            moveTo(0f, y0)
+                            var x = 0f
+                            while (x <= size.width) {
+                                lineTo(x, y0 + sin((x / size.width) * 2 * PI.toFloat() * 1.3f + i * 0.45f) * size.height * 0.08f)
+                                x += size.width / 60f
+                            }
                         }
-                        drawPath(p, ink.copy(alpha = lines), style = Stroke(0.8.dp.toPx()))
                     }
-                    drawCircle(
-                        Brush.radialGradient(listOf(Color.White.copy(alpha = 0.22f), Color.Transparent), center = Offset(size.width * 0.95f, 0f), radius = size.width * 0.75f),
-                        radius = size.width * 0.75f, center = Offset(size.width * 0.95f, 0f),
-                    )
-                    drawContent()
-                    if (sheen != null) {
-                        val cx = size.width * sheen
-                        drawRect(
-                            Brush.linearGradient(
-                                listOf(Color.Transparent, Color.White.copy(alpha = 0.28f), Color.Transparent),
-                                start = Offset(cx - size.width * 0.22f, 0f), end = Offset(cx + size.width * 0.22f, size.height),
-                            ),
-                        )
+                    val lineColor = ink.copy(alpha = finish.lines)
+                    val lineStroke = Stroke(0.8.dp.toPx())
+                    val light = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.22f), Color.Transparent), center = Offset(size.width * 0.95f, 0f), radius = size.width * 0.75f)
+                    val edge = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.4f), Color.White.copy(alpha = 0.03f)))
+                    val edgeStroke = Stroke(1.dp.toPx())
+                    val radius = CornerRadius(corner.toPx())
+                    onDrawWithContent {
+                        guilloche.forEach { drawPath(it, lineColor, style = lineStroke) }
+                        drawCircle(light, radius = size.width * 0.75f, center = Offset(size.width * 0.95f, 0f))
+                        drawContent()
+                        if (sheen != null) {
+                            val cx = size.width * sheen.value
+                            drawRect(
+                                Brush.linearGradient(
+                                    listOf(Color.Transparent, Color.White.copy(alpha = 0.28f), Color.Transparent),
+                                    start = Offset(cx - size.width * 0.22f, 0f), end = Offset(cx + size.width * 0.22f, size.height),
+                                ),
+                            )
+                        }
+                        drawRoundRect(edge, cornerRadius = radius, style = edgeStroke)
                     }
-                    drawRoundRect(
-                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.4f), Color.White.copy(alpha = 0.03f))),
-                        cornerRadius = CornerRadius(corner.toPx()), style = Stroke(1.dp.toPx()),
-                    )
                 }
                 .padding(w * 0.06f),
         ) {
@@ -198,7 +201,7 @@ fun CreditCardFace(
             }
             // Middle: chip, then the card's name.
             Column(Modifier.align(Alignment.CenterStart).padding(top = w * 0.04f)) {
-                Chip(Modifier.size(w * 0.12f, w * 0.09f))
+                CardChip(Modifier.size(w * 0.12f, w * 0.09f))
                 if (card.name.isNotBlank()) {
                     Spacer(Modifier.height(w * 0.025f))
                     Text(
@@ -220,8 +223,9 @@ fun CreditCardFace(
     }
 }
 
+/** The gold contact chip of a payment card. */
 @Composable
-private fun Chip(modifier: Modifier) {
+internal fun CardChip(modifier: Modifier) {
     Canvas(modifier) {
         val r = CornerRadius(size.minDimension * 0.18f)
         drawRoundRect(Brush.linearGradient(listOf(Color(0xFFF3DE96), Color(0xFFC9A44B), Color(0xFFE8CC7A))), cornerRadius = r)
@@ -258,10 +262,10 @@ fun NetworkMark(network: CardNetwork, ink: Color, width: Dp) {
             drawCircle(Color(0xFFEB001B), r, Offset(size.width / 2 - r * 0.55f, r))
             drawCircle(Color(0xFFF79E1B), r, Offset(size.width / 2 + r * 0.55f, r))
             val overlap = Path().apply {
-                addOval(androidx.compose.ui.geometry.Rect(Offset(size.width / 2 - r * 0.55f, r), r))
+                addOval(Rect(Offset(size.width / 2 - r * 0.55f, r), r))
             }
-            val right = Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(size.width / 2 + r * 0.55f, r), r)) }
-            drawPath(Path.combine(androidx.compose.ui.graphics.PathOperation.Intersect, overlap, right), Color(0xFFFF5F00))
+            val right = Path().apply { addOval(Rect(Offset(size.width / 2 + r * 0.55f, r), r)) }
+            drawPath(Path.combine(PathOperation.Intersect, overlap, right), Color(0xFFFF5F00))
         }
         CardNetwork.VISA, CardNetwork.AMEX -> {
             val brand = remember(network) { Brands.find(if (network == CardNetwork.VISA) "visa" else "american express") }
@@ -304,6 +308,3 @@ fun urgencyColor(u: Float): Color {
     }
     return stops.last().second
 }
-
-/** Text colour that reads on [bg]. */
-fun onColor(bg: Color): Color = if (bg.luminance() > 0.45f) Bento.Ink else Color.White

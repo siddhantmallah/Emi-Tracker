@@ -6,18 +6,19 @@ import com.loanly.app.ads.AdsManager
 import com.loanly.app.billing.BillingManager
 import com.loanly.app.cloud.AccountManager
 import com.loanly.app.cloud.CloudSync
+import com.loanly.app.data.GoldPrices
 import com.loanly.app.data.LoanlyDatabase
 import com.loanly.app.data.LoanlyRepository
 import com.loanly.app.data.SettingsStore
-import com.loanly.app.reminders.Reminders
 import com.loanly.app.metrics.Metrics
+import com.loanly.app.reminders.Reminders
 import com.loanly.app.scan.MessageScanner
 import com.loanly.app.util.Fmt
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 class LoanlyApp : Application() {
     lateinit var container: AppContainer
@@ -49,6 +50,7 @@ class AppContainer(context: Context) {
     private val database = LoanlyDatabase.build(context)
     val repository = LoanlyRepository(database)
     val settings = SettingsStore(context)
+    val goldPrices = GoldPrices(settings)
     val scanner = MessageScanner(context, repository)
     val accounts = AccountManager(context, appScope)
     val sync = CloudSync(repository, settings, accounts, appScope, onRestored = { scanner.rescan() })

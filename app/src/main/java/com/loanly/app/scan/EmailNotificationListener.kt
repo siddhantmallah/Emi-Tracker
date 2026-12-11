@@ -62,8 +62,9 @@ class EmailNotificationListener : NotificationListenerService() {
             if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
             val extras = n.extras ?: return null
             val sender = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+            // Card data is masked before the text is read, queued or stored.
             val body = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))
-                ?.toString()?.trim().orEmpty()
+                ?.toString()?.trim()?.let(SensitiveText::mask).orEmpty()
             if (sender.isEmpty() || body.isEmpty()) return null
             // Parsed here as a filter, so emails that aren't about money never reach WorkManager's
             // database; the worker parses again when it matches the email to a loan.

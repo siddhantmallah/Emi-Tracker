@@ -2,7 +2,6 @@
 
 package com.loanly.app.ui.screens
 
-import com.loanly.app.ui.components.BrandOrIcon
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,12 +16,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.loanly.app.data.Loan
 import com.loanly.app.data.LoanPayment
+import com.loanly.app.data.LoanType
 import com.loanly.app.data.PaymentKind
 import com.loanly.app.data.PaymentSource
+import com.loanly.app.domain.BounceGuardReport
+import com.loanly.app.domain.ClosurePlan
+import com.loanly.app.domain.ClosureStep
 import com.loanly.app.domain.FinanceSummary
+import com.loanly.app.domain.GoldCheck
 import com.loanly.app.domain.LoanMath
 import com.loanly.app.domain.LoanStatus
+import com.loanly.app.domain.TenureCreep
 import com.loanly.app.ui.components.*
+import com.loanly.app.ui.components.BrandOrIcon
 import com.loanly.app.ui.theme.Semantic
 import com.loanly.app.util.Fmt
 import java.time.LocalDate
@@ -43,9 +49,14 @@ fun LoanDetailScreen(
     onMarkOverduePaid: () -> Unit,
     onAddPayment: (LoanPayment) -> Unit,
     onDeletePayment: (LoanPayment) -> Unit,
-    guard: com.loanly.app.domain.BounceGuardReport? = null,
+    guard: BounceGuardReport? = null,
     onChooseAccount: (Long, String?) -> Unit = { _, _ -> },
     onOpenGuard: () -> Unit = {},
+    creep: TenureCreep? = null,
+    closure: ClosurePlan? = null,
+    onClosureStep: (ClosureStep, Boolean) -> Unit = { _, _ -> },
+    gold: GoldCheck? = null,
+    onRetryGold: () -> Unit = {},
 ) {
     val status = summary?.loans?.firstOrNull { it.loan.id == loanId }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -68,10 +79,17 @@ fun LoanDetailScreen(
             }
             else -> LazyColumn(contentPadding = listPadding(padding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { LoanHeader(status) }
+                // A closed loan's loose ends come first; a stretched tenure right after the totals.
+                if (closure != null && closure.closed) item { ClosureChecklist(closure, summary.today, onClosureStep) }
+                if (creep != null) item { TenureCreepTile(creep) }
+                if (status.isActive && status.loan.type == LoanType.GOLD) {
+                    item { GoldTile(gold, missingWeight = (status.loan.goldGrams ?: 0.0) <= 0, onEdit = onEdit, onRetry = onRetryGold) }
+                }
                 if (guard != null && status.isActive) item { PaysFromTile(guard, status.loan.id, onChooseAccount) }
                 item { EmiTracker(status, summary.today, onTick, onMarkOverduePaid) }
                 item { LoanFacts(status) }
                 item { ExtraPayments(status, onAdd = { addingPayment = true }, onDelete = onDeletePayment) }
+                if (closure != null && !closure.closed) item { ClosureChecklist(closure, summary.today, onClosureStep) }
                 if (status.isActive && status.monthsToClose != null) {
                     item { QuickWins(status) }
                     item { PrepaymentSimulator(status) }

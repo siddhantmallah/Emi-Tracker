@@ -6,9 +6,12 @@ import com.loanly.app.data.ExpenseKind
 import com.loanly.app.data.Frequency
 import com.loanly.app.data.Income
 import com.loanly.app.data.IncomeType
+import com.loanly.app.data.Loan
 import com.loanly.app.util.Fmt
+import com.loanly.app.util.MonthDays
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 /** How a nudge should feel: it picks the colour and icon. */
 enum class Tone { ALERT, HEADS_UP, WIN, TIP }
@@ -21,7 +24,12 @@ sealed interface NudgeAction {
     data object AddLoan : NudgeAction
     data object OpenPlan : NudgeAction
     data class OpenCard(val id: Long) : NudgeAction
-    data object AddCard : NudgeAction
+    data object OpenFees : NudgeAction
+    data object OpenGuard : NudgeAction
+    data object OpenSubscriptions : NudgeAction
+    data object OpenLent : NudgeAction
+    /** Opens a new yearly expense filled in from [bill], for the user to check and save. */
+    data class AddYearlyBill(val bill: AnnualBill) : NudgeAction
 }
 
 /** A short, specific observation about the user's money, with an optional next step. */
@@ -39,7 +47,7 @@ data class Nudge(
 /** The single prepayment that helps most: how much, into which loan, and what it buys. */
 data class PrepayMove(
     val extra: Double,
-    val loan: com.loanly.app.data.Loan,
+    val loan: Loan,
     val monthsSooner: Int,
     val interestSaved: Double,
     val debtFreeBefore: LocalDate?,
@@ -78,12 +86,7 @@ object ContextEngine {
     fun mainIncome(s: FinanceSummary): Income? =
         s.incomes.filter { it.type == IncomeType.SALARY }.maxByOrNull { it.amount } ?: s.incomes.maxByOrNull { it.amount }
 
-    fun nextCredit(income: Income, today: LocalDate): LocalDate {
-        val thisMonth = today.withDayOfMonth(minOf(income.creditDay, today.lengthOfMonth()))
-        if (!thisMonth.isBefore(today)) return thisMonth
-        val next = today.plusMonths(1)
-        return next.withDayOfMonth(minOf(income.creditDay, next.lengthOfMonth()))
-    }
+    fun nextCredit(income: Income, today: LocalDate): LocalDate = MonthDays.onOrAfter(income.creditDay, today)
 
     /** Dues that fall before the next payday, and the payday itself. */
     fun beforePayday(s: FinanceSummary): Pair<LocalDate, List<DueItem>>? {
@@ -329,9 +332,9 @@ object ContextEngine {
         if (s.totalEmi > 0) {
             val perEmi = s.monthlyIncome / s.totalEmi
             out += Nudge(
-                "cover", "Income covers EMIs ${String.format(java.util.Locale.ENGLISH, "%.1f", perEmi)}×",
+                "cover", "Income covers EMIs ${String.format(Locale.ENGLISH, "%.1f", perEmi)}×",
                 "Every ${Fmt.money(100.0)} you earn, ${Fmt.money(100.0 / perEmi)} goes to EMIs.",
-                if (perEmi >= 2.5) Tone.WIN else Tone.TIP, "${String.format(java.util.Locale.ENGLISH, "%.1f", perEmi)}×",
+                if (perEmi >= 2.5) Tone.WIN else Tone.TIP, "${String.format(Locale.ENGLISH, "%.1f", perEmi)}×",
             )
         }
         return out

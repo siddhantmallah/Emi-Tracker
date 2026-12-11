@@ -3,6 +3,7 @@ package com.loanly.app.domain
 import com.loanly.app.util.Fmt
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import kotlin.math.ceil
 import kotlin.math.roundToLong
 
 /**
@@ -11,7 +12,7 @@ import kotlin.math.roundToLong
  * spending that's running ahead of last cycle.
  */
 object CardInsights {
-    /** Typical Indian card interest: about 3.5% a month on what's carried over. */
+    /** Typical Indian card interest: about 3.75% a month on what's carried over. */
     private const val MONTHLY_RATE = 0.0375
 
     fun nudges(o: CardsOverview, s: FinanceSummary?, today: LocalDate): List<Nudge> {
@@ -23,7 +24,7 @@ object CardInsights {
             val late = -(c.daysToDue ?: 0)
             val min = c.bill?.minDue?.coerceAtMost(c.leftToPay)
             out += Nudge(
-                "card-overdue-${c.card.id}", if (late <= 0) "${title(c)} is due today" else "${title(c)} is $late day${if (late == 1L) "" else "s"} overdue",
+                "card-overdue-${c.card.id}", "${title(c)} is ${Fmt.plural(late.toInt(), "day")} overdue",
                 (if (min != null) "Pay at least the minimum ${Fmt.money(min)} today to stop the late fee. " else "Pay today to stop the late fee. ") +
                     "Interest now runs on everything you owe, at about ${Fmt.money(c.leftToPay * MONTHLY_RATE)} a month.",
                 Tone.ALERT, Fmt.compact(c.leftToPay), NudgeAction.OpenCard(c.card.id), "Open card",
@@ -68,6 +69,16 @@ object CardInsights {
             }
         }
 
+        statementTips(o, today).forEach { t ->
+            val c = t.card
+            out += Nudge(
+                "card-statement-${c.card.id}", "Pay ${Fmt.money(t.pay)} on ${title(c)} before ${Fmt.date(t.payBy)}",
+                "Card companies report your balance to the credit bureaus on the statement date (${Fmt.date(t.statement)}). " +
+                    "Paying this first drops the usage they report from ${Fmt.pct(t.usageNow)} to ${Fmt.pct(t.usageAfter)}, which helps your credit score. It's money you'd pay on the bill anyway.",
+                Tone.TIP, "${Fmt.pct(t.usageNow)}→${Fmt.pct(t.usageAfter)}", NudgeAction.OpenCard(c.card.id), "Open card",
+            )
+        }
+
         bestToSwipe(o, today)?.let { (c, days) ->
             out += Nudge(
                 "card-best-${c.card.id}", "Swipe ${title(c)} for big buys",
@@ -98,7 +109,8 @@ object CardInsights {
                 )
             }
 
-        if (o.cards.none { it.isDue }) {
+        // Only once a bill has come in: cards with no statement yet aren't "paid".
+        if (o.cards.none { it.isDue } && o.cards.any { it.state == BillState.PAID }) {
             val next = o.cards.mapNotNull { c -> c.nextStatement?.let { c to it } }.minByOrNull { it.second }
             out += Nudge(
                 "card-clear", "All card bills are paid",
@@ -117,19 +129,58 @@ object CardInsights {
         return out
     }
 
+    /** A payment that lowers the usage a card reports on its next statement. */
+    data class StatementTip(
+        val card: CardStatus,
+        val pay: Double,
+        val payBy: LocalDate,
+        val statement: LocalDate,
+        val usageNow: Double,
+        val usageAfter: Double,
+    )
+
+    /** Usage above this hurts a credit score; the tip aims just under it. */
+    const val GOOD_USAGE = 0.3
+    private const val TARGET_USAGE = 0.29
+    /** How early before the statement to show the tip. */
+    private const val STATEMENT_TIP_DAYS = 7L
+    /** A payment takes a day or two to reach the card. */
+    private const val PAYMENT_DAYS = 2L
+
+    /**
+     * Cards whose statement is close and whose usage is above 30%: the bureaus see the balance
+     * on the statement date, so paying part of it first lowers the usage they record.
+     */
+    fun statementTips(o: CardsOverview, today: LocalDate): List<StatementTip> = o.cards.mapNotNull { c ->
+        val limit = c.limit?.takeIf { it > 0 } ?: return@mapNotNull null
+        val statement = c.nextStatement ?: return@mapNotNull null
+        val days = ChronoUnit.DAYS.between(today, statement)
+        if (days !in 1..STATEMENT_TIP_DAYS) return@mapNotNull null
+        val usage = c.owed / limit
+        if (usage <= GOOD_USAGE) return@mapNotNull null
+        val pay = ceilTo(c.owed - limit * TARGET_USAGE, 500.0)
+        StatementTip(c, pay, maxOf(today, statement.minusDays(PAYMENT_DAYS)), statement, usage, (c.owed - pay) / limit)
+    }
+
+    /** Rounds up to [step], ignoring float noise like 16999.999… or 17000.000…1. */
+    private fun ceilTo(v: Double, step: Double) = ceil(v / step - 1e-9) * step
+
     /** The card whose statement closed most recently: buys on it wait longest before they're due. */
     fun bestToSwipe(o: CardsOverview, today: LocalDate): Pair<CardStatus, Long>? {
         if (o.cards.size < 2) return null
         return o.cards.mapNotNull { c ->
             val next = c.nextStatement ?: return@mapNotNull null
-            val gap = c.bill?.let { b -> b.statementDate?.let { ChronoUnit.DAYS.between(it, b.dueDate) } } ?: 20L
+            val gap = c.bill?.let { b -> b.statementDate?.let { ChronoUnit.DAYS.between(it, b.dueDate) } } ?: CardTracker.STATEMENT_TO_DUE_DAYS
             c to (ChronoUnit.DAYS.between(today, next) + gap)
         }.filter { it.second >= 30 }.maxByOrNull { it.second }
     }
 
     /** Payee, total and count of this cycle's biggest card spend. */
-    fun topPayee(c: CardStatus): Triple<String, Double, Int>? = c.spends.filter { it.on >= c.cycleStart && it.payee != null }
+    fun topPayee(c: CardStatus): Triple<String, Double, Int>? = topPayees(c.spends.filter { it.on >= c.cycleStart }).firstOrNull()
+
+    /** Payees by what was spent with them, biggest first: payee, total and count. */
+    fun topPayees(spends: List<CardSpend>): List<Triple<String, Double, Int>> = spends.filter { it.payee != null }
         .groupBy { it.payee!! }
         .map { (p, list) -> Triple(p, list.sumOf { it.amount }, list.size) }
-        .maxByOrNull { it.second }
+        .sortedByDescending { it.second }
 }

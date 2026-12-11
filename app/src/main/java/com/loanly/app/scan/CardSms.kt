@@ -89,68 +89,80 @@ data class CardModel(
     val aliases: List<String>,
     val design: String,
     val network: CardNetwork? = null,
+    /** The usual yearly fee before GST; 0 for lifetime-free cards, null when not known. */
+    val fee: Double? = null,
+    /** Spend in a card year that usually waives [fee]; null when the card has no such waiver. */
+    val waiverSpend: Double? = null,
 )
 
-/** Popular Indian credit cards by issuer. The designs are Budgee's own, coloured after each card. */
+/**
+ * Popular Indian credit cards by issuer. The designs are Budgee's own, coloured after each card.
+ * Fees and waiver spends are the issuers' published usual terms; banks change them, so the user
+ * can set their own on the card.
+ */
 object CardCatalog {
     val models: List<CardModel> = listOf(
-        CardModel("HDFC Bank", "Infinia", listOf("infinia"), "obsidian"),
-        CardModel("HDFC Bank", "Diners Club Black", listOf("diners club black", "dcb metal"), "obsidian", CardNetwork.DINERS),
-        CardModel("HDFC Bank", "Regalia Gold", listOf("regalia gold"), "champagne"),
-        CardModel("HDFC Bank", "Regalia", listOf("regalia"), "graphite"),
-        CardModel("HDFC Bank", "Millennia", listOf("millennia", "millenia"), "aurora"),
-        CardModel("HDFC Bank", "MoneyBack+", listOf("moneyback"), "hdfc"),
-        CardModel("HDFC Bank", "Swiggy", listOf("swiggy hdfc", "hdfc swiggy", "swiggy credit card"), "tangerine"),
+        CardModel("HDFC Bank", "Infinia", listOf("infinia"), "obsidian", fee = 12_500.0, waiverSpend = 1_000_000.0),
+        CardModel("HDFC Bank", "Diners Club Black", listOf("diners club black", "dcb metal"), "obsidian", CardNetwork.DINERS, fee = 10_000.0, waiverSpend = 800_000.0),
+        CardModel("HDFC Bank", "Regalia Gold", listOf("regalia gold"), "champagne", fee = 2_500.0, waiverSpend = 400_000.0),
+        CardModel("HDFC Bank", "Regalia", listOf("regalia"), "graphite", fee = 2_500.0, waiverSpend = 300_000.0),
+        CardModel("HDFC Bank", "Millennia", listOf("millennia", "millenia"), "aurora", fee = 1_000.0, waiverSpend = 100_000.0),
+        CardModel("HDFC Bank", "MoneyBack+", listOf("moneyback"), "hdfc", fee = 500.0, waiverSpend = 50_000.0),
+        CardModel("HDFC Bank", "Swiggy", listOf("swiggy hdfc", "hdfc swiggy", "swiggy credit card"), "tangerine", fee = 500.0, waiverSpend = 200_000.0),
         CardModel("HDFC Bank", "Tata Neu", listOf("tata neu", "neu card"), "violet"),
-        CardModel("HDFC Bank", "IndianOil", listOf("indianoil hdfc", "indian oil hdfc"), "hdfc"),
-        CardModel("ICICI Bank", "Amazon Pay", listOf("amazon pay icici", "amazon pay credit card", "amazonpay"), "obsidian"),
-        CardModel("ICICI Bank", "Sapphiro", listOf("sapphiro"), "sapphire"),
-        CardModel("ICICI Bank", "Rubyx", listOf("rubyx"), "ruby"),
-        CardModel("ICICI Bank", "Coral", listOf("coral"), "coral"),
+        CardModel("HDFC Bank", "IndianOil", listOf("indianoil hdfc", "indian oil hdfc"), "hdfc", fee = 500.0, waiverSpend = 50_000.0),
+        CardModel("ICICI Bank", "Amazon Pay", listOf("amazon pay icici", "amazon pay credit card", "amazonpay"), "obsidian", fee = 0.0),
+        CardModel("ICICI Bank", "Sapphiro", listOf("sapphiro"), "sapphire", fee = 6_500.0, waiverSpend = 600_000.0),
+        CardModel("ICICI Bank", "Rubyx", listOf("rubyx"), "ruby", fee = 3_000.0, waiverSpend = 300_000.0),
+        CardModel("ICICI Bank", "Coral", listOf("coral"), "coral", fee = 500.0, waiverSpend = 150_000.0),
         CardModel("ICICI Bank", "Emeralde", listOf("emeralde"), "emerald"),
         CardModel("ICICI Bank", "MakeMyTrip", listOf("makemytrip icici", "mmt icici"), "ocean"),
-        CardModel("Axis Bank", "Flipkart", listOf("flipkart axis", "axis flipkart", "flipkart credit card"), "ocean"),
-        CardModel("Axis Bank", "Magnus", listOf("magnus"), "burgundy"),
-        CardModel("Axis Bank", "Atlas", listOf("atlas"), "midnight"),
-        CardModel("Axis Bank", "Ace", listOf("axis ace", "ace credit card"), "graphite"),
+        CardModel("Axis Bank", "Flipkart", listOf("flipkart axis", "axis flipkart", "flipkart credit card"), "ocean", fee = 500.0, waiverSpend = 350_000.0),
+        CardModel("Axis Bank", "Magnus", listOf("magnus"), "burgundy", fee = 12_500.0, waiverSpend = 2_500_000.0),
+        CardModel("Axis Bank", "Atlas", listOf("atlas"), "midnight", fee = 5_000.0),
+        CardModel("Axis Bank", "Ace", listOf("axis ace", "ace credit card"), "graphite", fee = 499.0, waiverSpend = 200_000.0),
         CardModel("Axis Bank", "Neo", listOf("axis neo", "neo credit card"), "axis"),
-        CardModel("Axis Bank", "Airtel", listOf("airtel axis", "axis airtel"), "ruby"),
-        CardModel("State Bank of India", "SimplyCLICK", listOf("simplyclick", "simply click"), "ocean"),
-        CardModel("State Bank of India", "SimplySAVE", listOf("simplysave", "simply save"), "sbi"),
-        CardModel("State Bank of India", "Cashback", listOf("sbi cashback", "cashback sbi card"), "midnight"),
-        CardModel("State Bank of India", "ELITE", listOf("sbi card elite", "elite credit card"), "champagne"),
-        CardModel("State Bank of India", "PRIME", listOf("sbi card prime", "prime credit card"), "graphite"),
-        CardModel("State Bank of India", "BPCL", listOf("bpcl"), "sbi"),
+        CardModel("Axis Bank", "Airtel", listOf("airtel axis", "axis airtel"), "ruby", fee = 500.0, waiverSpend = 200_000.0),
+        CardModel("State Bank of India", "SimplyCLICK", listOf("simplyclick", "simply click"), "ocean", fee = 499.0, waiverSpend = 100_000.0),
+        CardModel("State Bank of India", "SimplySAVE", listOf("simplysave", "simply save"), "sbi", fee = 499.0, waiverSpend = 100_000.0),
+        CardModel("State Bank of India", "Cashback", listOf("sbi cashback", "cashback sbi card"), "midnight", fee = 999.0, waiverSpend = 200_000.0),
+        CardModel("State Bank of India", "ELITE", listOf("sbi card elite", "elite credit card"), "champagne", fee = 4_999.0, waiverSpend = 1_000_000.0),
+        CardModel("State Bank of India", "PRIME", listOf("sbi card prime", "prime credit card"), "graphite", fee = 2_999.0, waiverSpend = 300_000.0),
+        CardModel("State Bank of India", "BPCL", listOf("bpcl"), "sbi", fee = 499.0, waiverSpend = 50_000.0),
         CardModel("State Bank of India", "IRCTC", listOf("irctc sbi", "irctc credit card"), "ocean"),
-        CardModel("Kotak Mahindra Bank", "811 Dream Different", listOf("dream different", "811 credit card"), "kotak"),
+        CardModel("Kotak Mahindra Bank", "811 Dream Different", listOf("dream different", "811 credit card"), "kotak", fee = 0.0),
         CardModel("Kotak Mahindra Bank", "Zen Signature", listOf("zen signature"), "obsidian"),
-        CardModel("IDFC First Bank", "Wealth", listOf("first wealth", "idfc wealth"), "obsidian"),
-        CardModel("IDFC First Bank", "Select", listOf("first select", "idfc select"), "burgundy"),
-        CardModel("IDFC First Bank", "Millennia", listOf("first millennia", "idfc millennia"), "idfc"),
-        CardModel("AU Small Finance Bank", "LIT", listOf("au lit", "lit credit card"), "violet"),
+        CardModel("IDFC First Bank", "Wealth", listOf("first wealth", "idfc wealth"), "obsidian", fee = 0.0),
+        CardModel("IDFC First Bank", "Select", listOf("first select", "idfc select"), "burgundy", fee = 0.0),
+        CardModel("IDFC First Bank", "Millennia", listOf("first millennia", "idfc millennia"), "idfc", fee = 0.0),
+        CardModel("AU Small Finance Bank", "LIT", listOf("au lit", "lit credit card"), "violet", fee = 0.0),
         CardModel("AU Small Finance Bank", "Zenith", listOf("zenith"), "obsidian"),
         CardModel("IndusInd Bank", "Legend", listOf("legend credit card", "indusind legend"), "champagne"),
         CardModel("Standard Chartered", "Smart", listOf("smart credit card"), "emerald"),
-        CardModel("American Express", "Platinum Travel", listOf("platinum travel"), "platinum"),
-        CardModel("American Express", "MRCC", listOf("membership rewards"), "amex"),
-        CardModel("American Express", "SmartEarn", listOf("smartearn", "smart earn"), "amex"),
-        CardModel("Federal Bank", "Scapia", listOf("scapia"), "aurora"),
+        CardModel("American Express", "Platinum Travel", listOf("platinum travel"), "platinum", fee = 5_000.0),
+        CardModel("American Express", "MRCC", listOf("membership rewards"), "amex", fee = 1_500.0, waiverSpend = 150_000.0),
+        CardModel("American Express", "SmartEarn", listOf("smartearn", "smart earn"), "amex", fee = 495.0, waiverSpend = 40_000.0),
+        CardModel("Federal Bank", "Scapia", listOf("scapia"), "aurora", fee = 0.0),
         CardModel("RBL Bank", "Shoprite", listOf("shoprite"), "rbl"),
-        CardModel("Yes Bank", "Kiwi", listOf("kiwi"), "lime"),
+        CardModel("Yes Bank", "Kiwi", listOf("kiwi"), "lime", fee = 0.0),
         CardModel("Yes Bank", "Marquee", listOf("marquee"), "obsidian"),
-        CardModel("OneCard", "OneCard", listOf("onecard", "one card"), "obsidian"),
+        CardModel("OneCard", "OneCard", listOf("onecard", "one card"), "obsidian", fee = 0.0),
     )
 
+    // Longest alias first, so "sbi card elite" wins over "elite". Compiled once.
     private val byAlias = models.flatMap { m -> m.aliases.map { it to m } }.sortedByDescending { it.first.length }
+        .map { (alias, m) -> Regex("""\b${Regex.escape(alias)}\b""") to m }
 
     fun find(text: String): CardModel? {
         val t = text.lowercase()
-        return byAlias.firstOrNull { (alias, _) -> Regex("""\b${Regex.escape(alias)}\b""").containsMatchIn(t) }?.second
+        return byAlias.firstOrNull { (alias, _) -> alias.containsMatchIn(t) }?.second
     }
 
     fun nameIn(text: String): String? = find(text)?.name
 
     /** Card names to suggest for an issuer while the user types. */
-    fun namesFor(issuer: String): List<String> =
-        models.filter { it.issuer.equals(issuer, true) || issuer.contains(it.issuer.substringBefore(' '), true) }.map { it.name }
+    fun namesFor(issuer: String): List<String> {
+        val key = Lenders.fromText(issuer) ?: issuer
+        return models.filter { (Lenders.fromText(it.issuer) ?: it.issuer).equals(key, true) }.map { it.name }
+    }
 }

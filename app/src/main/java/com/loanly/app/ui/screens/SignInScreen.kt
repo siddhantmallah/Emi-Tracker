@@ -4,6 +4,15 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -22,59 +31,55 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.unit.Dp
-import com.loanly.app.util.Fmt
-import kotlin.math.PI
-import kotlin.math.roundToInt
-import kotlin.math.sin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.loanly.app.BuildConfig
+import com.loanly.app.data.CardNetwork
+import com.loanly.app.data.CreditCard
 import com.loanly.app.ui.AccountViewModel
 import com.loanly.app.ui.components.*
 import com.loanly.app.ui.theme.Bento
 import com.loanly.app.ui.theme.FlowColors
 import com.loanly.app.ui.theme.Grotesk
+import com.loanly.app.util.Fmt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /*
  * The way into the app: a short opening animation on every cold start, then for anyone not
- * signed in a three-page welcome and a Google sign-in. These screens are always ink, whatever
+ * signed in a four-page welcome and a Google sign-in. These screens are always ink, whatever
  * the app's theme, so the system splash hands over to them without a flash.
  */
 
@@ -137,7 +142,7 @@ fun WelcomeScreen(onGetStarted: () -> Unit) {
             WelcomePage("Every EMI,", "under control.", "What's due, what's left and the day you'll be debt-free, for every loan you have.") { LoansArt(it) },
             WelcomePage("Bank SMS,", "read for you.", "Payments, bills and spends are picked up from bank messages as they arrive. The text never leaves your phone.") { SmsArt(it) },
             WelcomePage("Every card,", "every due date.", "Bills, minimum dues and limits for all your credit cards, so a late fee never catches you out.") { CardsArt(it) },
-            WelcomePage("Know where", "every rupee goes.", "Income, EMIs, needs and wants in one picture, and a plan to clear your loans sooner.") { MoneyArt(it) },
+            WelcomePage("Know where", "your money goes.", "Income, EMIs, needs and wants in one picture, and a plan to clear your loans sooner.") { MoneyArt(it) },
         )
     }
     val pager = rememberPagerState { pages.size }
@@ -163,7 +168,7 @@ fun WelcomeScreen(onGetStarted: () -> Unit) {
                     Box(
                         Modifier.weight(1f).fillMaxWidth().graphicsLayer {
                             translationX = offset * size.width * 0.45f
-                            alpha = 1f - kotlin.math.abs(offset).coerceIn(0f, 1f) * 0.8f
+                            alpha = 1f - abs(offset).coerceIn(0f, 1f) * 0.8f
                         },
                         contentAlignment = Alignment.Center,
                     ) { p.art(pager.currentPage == i) }
@@ -178,7 +183,7 @@ fun WelcomeScreen(onGetStarted: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     pages.indices.forEach { i ->
                         val on = i == pager.currentPage
-                        val w by androidx.compose.animation.core.animateDpAsState(if (on) 26.dp else 8.dp, label = "dot")
+                        val w by animateDpAsState(if (on) 26.dp else 8.dp, label = "dot")
                         Box(Modifier.height(8.dp).width(w).clip(CircleShape).background(if (on) Bento.Lime else Color.White.copy(alpha = 0.2f)))
                     }
                 }
@@ -300,8 +305,9 @@ private fun SignInBackdrop(modifier: Modifier) {
 @Composable
 private fun CardStack(maxW: Dp, maxH: Dp) {
     val t = rememberInfiniteTransition(label = "cards")
-    val phase by t.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(7000, easing = LinearEasing)), label = "float")
-    val sheen by t.animateFloat(-0.6f, 1.6f, infiniteRepeatable(tween(2600, delayMillis = 2200, easing = FastOutSlowInEasing)), label = "sheen")
+    // Read inside the cards' layer and draw blocks, so floating moves them without recomposing.
+    val phase = t.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(7000, easing = LinearEasing)), label = "float")
+    val sheen = t.animateFloat(-0.6f, 1.6f, infiniteRepeatable(tween(2600, delayMillis = 2200, easing = FastOutSlowInEasing)), label = "sheen")
     val enter = remember { List(3) { Animatable(0f) } }
     val repaid = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
@@ -309,15 +315,16 @@ private fun CardStack(maxW: Dp, maxH: Dp) {
         delay(650)
         repaid.animateTo(0.62f, tween(1500, easing = FastOutSlowInEasing))
     }
-    // A card is 1.586 times as wide as it is tall; the fanned stack is about 1.2 card widths tall.
+    // The fanned stack is about 1.2 card widths tall.
     val cardW = minOf(maxW * 0.8f, 310.dp, maxH / 1.25f)
-    val cardH = cardW / 1.586f
-    val month = remember { java.time.LocalDate.now().month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH) }
+    val cardH = cardW / CARD_ASPECT
+    val month = remember { LocalDate.now().month.getDisplayName(TextStyle.FULL, Locale.ENGLISH) }
 
     Box(contentAlignment = Alignment.Center) {
         PlasticCard(
             cardW, Brush.linearGradient(listOf(Color(0xFF45463F), Color(0xFF1C1D19))),
-            rotation = -15f + 1.2f * sin(phase + 1.3f), x = -cardW * 0.16f, y = -cardH * 0.46f + 5.dp * sin(phase + 2f), enter = enter[0].value,
+            x = -cardW * 0.16f, y = -cardH * 0.46f, enter = enter[0],
+            rotation = { -15f + 1.2f * sin(phase.value + 1.3f) }, float = { 5.dp * sin(phase.value + 2f) },
         ) {
             Column(Modifier.fillMaxSize()) {
                 Text("Free cash · $month", style = MaterialTheme.typography.labelMedium, color = Muted)
@@ -331,7 +338,8 @@ private fun CardStack(maxW: Dp, maxH: Dp) {
         }
         PlasticCard(
             cardW, Brush.linearGradient(listOf(Color(0xFFE9E4FF), Color(0xFFB4A8FF))),
-            rotation = 9f + 1.4f * sin(phase + 3.6f), x = cardW * 0.14f, y = -cardH * 0.06f + 6.dp * sin(phase + 4f), enter = enter[1].value,
+            x = cardW * 0.14f, y = -cardH * 0.06f, enter = enter[1],
+            rotation = { 9f + 1.4f * sin(phase.value + 3.6f) }, float = { 6.dp * sin(phase.value + 4f) },
         ) {
             Column(Modifier.fillMaxSize()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -343,7 +351,8 @@ private fun CardStack(maxW: Dp, maxH: Dp) {
         }
         PlasticCard(
             cardW, Brush.linearGradient(listOf(Color(0xFFDDFF6B), Bento.Lime, Color(0xFFA9D61B))),
-            rotation = -4f + 1.6f * sin(phase), x = 0.dp, y = cardH * 0.36f + 7.dp * sin(phase + 0.5f), enter = enter[2].value, sheen = sheen,
+            x = 0.dp, y = cardH * 0.36f, enter = enter[2],
+            rotation = { -4f + 1.6f * sin(phase.value) }, float = { 7.dp * sin(phase.value + 0.5f) }, sheen = { sheen.value },
         ) {
             Column(Modifier.fillMaxSize()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -351,7 +360,7 @@ private fun CardStack(maxW: Dp, maxH: Dp) {
                     BrandMark(Modifier.size(24.dp), animate = false, background = Color.Transparent, color = Ink)
                 }
                 Spacer(Modifier.height(8.dp))
-                CardChip()
+                CardChip(Modifier.size(34.dp, 26.dp))
                 Spacer(Modifier.weight(1f))
                 Text("DEBT-FREE", style = MaterialTheme.typography.labelSmall, letterSpacing = 1.5.sp, color = Ink.copy(alpha = 0.6f))
                 Text("Mar 2029", fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 28.sp, letterSpacing = (-0.8).sp, color = Ink)
@@ -369,16 +378,20 @@ private fun CardStack(maxW: Dp, maxH: Dp) {
     }
 }
 
-/** A rounded, shadowed card with a thin edge highlight and, when [sheen] is set, a light sweeping across it. */
+/**
+ * A rounded, shadowed card with a thin edge highlight and, when [sheen] is set, a light sweeping
+ * across it. [rotation], [float] and [sheen] are read while laying out and drawing, every frame.
+ */
 @Composable
 private fun PlasticCard(
     width: Dp,
     brush: Brush,
-    rotation: Float,
     x: Dp,
     y: Dp,
-    enter: Float,
-    sheen: Float? = null,
+    enter: Animatable<Float, *>,
+    rotation: () -> Float,
+    float: () -> Dp,
+    sheen: (() -> Float)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val corner = width * 0.07f
@@ -387,18 +400,19 @@ private fun PlasticCard(
         Modifier
             .offset(x, y)
             .graphicsLayer {
-                rotationZ = rotation * enter
-                alpha = enter.coerceIn(0f, 1f)
-                translationY = (1f - enter) * 80.dp.toPx()
+                val e = enter.value
+                rotationZ = rotation() * e
+                alpha = e.coerceIn(0f, 1f)
+                translationY = (1f - e) * 80.dp.toPx() + float().toPx()
             }
-            .size(width, width / 1.586f)
+            .size(width, width / CARD_ASPECT)
             .shadow(22.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(shape)
             .background(brush)
             .drawWithContent {
                 drawContent()
                 if (sheen != null) {
-                    val cx = size.width * sheen
+                    val cx = size.width * sheen()
                     drawRect(
                         Brush.linearGradient(
                             listOf(Color.Transparent, Color.White.copy(alpha = 0.38f), Color.Transparent),
@@ -416,21 +430,6 @@ private fun PlasticCard(
             .padding(width * 0.065f),
         content = content,
     )
-}
-
-/** The gold contact chip of a payment card. */
-@Composable
-private fun CardChip() {
-    Canvas(Modifier.size(34.dp, 26.dp)) {
-        val r = CornerRadius(5.dp.toPx())
-        drawRoundRect(Brush.linearGradient(listOf(Color(0xFFF3DE96), Color(0xFFC9A44B), Color(0xFFE8CC7A))), cornerRadius = r)
-        val line = Color(0xFF8C6D22).copy(alpha = 0.55f)
-        val sw = 1.dp.toPx()
-        drawLine(line, Offset(0f, size.height / 3), Offset(size.width, size.height / 3), sw)
-        drawLine(line, Offset(0f, size.height * 2 / 3), Offset(size.width, size.height * 2 / 3), sw)
-        drawLine(line, Offset(size.width * 0.38f, 0f), Offset(size.width * 0.38f, size.height), sw)
-        drawRoundRect(line, topLeft = Offset(size.width * 0.38f, size.height / 3), size = androidx.compose.ui.geometry.Size(size.width * 0.3f, size.height / 3), cornerRadius = CornerRadius(2.dp.toPx()), style = Stroke(sw))
-    }
 }
 
 /** A sign-in problem, in a coral card so it reads as an error and not as fine print. */
@@ -498,7 +497,7 @@ internal fun GoogleG(modifier: Modifier) {
     val paths = remember { gPaths.map { (c, d) -> c to PathParser().parsePathString(d).toPath() } }
     Canvas(modifier) {
         val s = size.minDimension / 48f
-        drawContext.transform.scale(s, s, androidx.compose.ui.geometry.Offset.Zero)
+        drawContext.transform.scale(s, s, Offset.Zero)
         paths.forEach { (c, p) -> drawPath(p, c) }
     }
 }
@@ -546,7 +545,7 @@ private fun LoansArt(active: Boolean) {
         }
         LogoChip("hdfc", "Car loan · due in 3 days", FlowColors.Emi, Modifier.align(Alignment.TopStart).offset((-34).dp, (-14).dp + floatY(5200, 5.dp)))
         ArtChip("Debt-free Mar 2029", Bento.Lime, Modifier.align(Alignment.BottomEnd).offset(30.dp, 4.dp + floatY(6100, 6.dp, 2f)))
-        ArtChip("₹38K interest saved", Bento.Lavender, Modifier.align(Alignment.CenterEnd).offset(40.dp, (-40).dp + floatY(7000, 4.dp, 4f)))
+        ArtChip("${Fmt.compact(38_000.0)} interest saved", Bento.Lavender, Modifier.align(Alignment.CenterEnd).offset(40.dp, (-40).dp + floatY(7000, 4.dp, 4f)))
     }
 }
 
@@ -570,7 +569,7 @@ private fun SmsArt(active: Boolean) {
         listOf(
             Sms("hdfc", "HDFC Bank", "Rs 11,370 debited from a/c XX4821 towards loan EMI.", "Car loan EMI paid", Bento.Lime),
             Sms("sbi", "SBI Card", "Total amt due Rs 16,750, min Rs 840. Due 22 Dec.", "Card bill · due 22 Dec", Bento.Amber),
-            Sms("icici", "ICICI Bank", "Rs 640 spent on card XX1093 at Swiggy.", "Food · ₹640", Bento.Lavender),
+            Sms("icici", "ICICI Bank", "Rs 640 spent on card XX1093 at Swiggy.", "Food · ${Fmt.money(640.0)}", Bento.Lavender),
         )
     }
     var shown by remember { mutableIntStateOf(0) }
@@ -619,9 +618,9 @@ private fun SmsArt(active: Boolean) {
 private fun CardsArt(active: Boolean) {
     val cards = remember {
         listOf(
-            com.loanly.app.data.CreditCard(issuer = "SBI Card", name = "SimplyCLICK", last4 = "7730", network = com.loanly.app.data.CardNetwork.VISA),
-            com.loanly.app.data.CreditCard(issuer = "Axis Bank", name = "Magnus", last4 = "5521", network = com.loanly.app.data.CardNetwork.MASTERCARD),
-            com.loanly.app.data.CreditCard(issuer = "HDFC Bank", name = "Regalia", last4 = "4821", network = com.loanly.app.data.CardNetwork.VISA),
+            CreditCard(issuer = "SBI Card", name = "SimplyCLICK", last4 = "7730", network = CardNetwork.VISA),
+            CreditCard(issuer = "Axis Bank", name = "Magnus", last4 = "5521", network = CardNetwork.MASTERCARD),
+            CreditCard(issuer = "HDFC Bank", name = "Regalia", last4 = "4821", network = CardNetwork.VISA),
         )
     }
     val enter = remember { List(3) { Animatable(0f) } }
@@ -664,7 +663,7 @@ private fun MoneyArt(active: Boolean) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Left this month", style = MaterialTheme.typography.labelMedium, color = Muted)
-                    Text("₹" + "%,d".format(left.value.roundToInt()), fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 30.sp, letterSpacing = (-1).sp, color = Bento.Lime)
+                    Text(Fmt.money(left.value.toDouble()), fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 30.sp, letterSpacing = (-1).sp, color = Bento.Lime)
                 }
                 ArtChip("Health 72", Bento.Lavender)
             }
